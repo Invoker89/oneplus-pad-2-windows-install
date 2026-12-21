@@ -1,0 +1,85 @@
+name: build-uefi-caihong-woa
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_mode:
+        description: "Build mode (RELEASE/DEBUG)"
+        default: RELEASE
+        type: choice
+        options: [RELEASE, DEBUG]
+      mu_commit:
+        description: "Mu-Silicium commit"
+        default: "3aa95a72d469234755e2bcf2841ec6c0e83863e9"
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - "uefi-overlay-woa/**"
+      - ".github/workflows/build-uefi-woa.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      MU_COMMIT: ${{ github.event.inputs.mu_commit || '3aa95a72d469234755e2bcf2841ec6c0e83863e9' }}
+      BUILD_MODE: ${{ github.event.inputs.build_mode || 'RELEASE' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clone Mu-Silicium and submodules
+        run: |
+          set -euo pipefail
+          git init Mu-Silicium
+          cd Mu-Silicium
+          git remote add origin https://github.com/Project-Silicium/Mu-Silicium.git
+          git fetch --depth 1 origin "$MU_COMMIT"
+          git checkout -q FETCH_HEAD
+          git -c http.version=HTTP/1.1 submodule update --init --recursive --depth 1
+          git log --oneline -1
+
+      - name: Apply caihong WOA overlay
+        run: |
+          set -euo pipefail
+          rm -rf Mu-Silicium/Platforms/OnePlus/caihongPkg
+          cp -r uefi-overlay-woa/Platforms/OnePlus/caihongPkg Mu-Silicium/Platforms/OnePlus/caihongPkg
+          cp uefi-overlay-woa/Resources/Configs/caihong.toml Mu-Silicium/Resources/Configs/caihong.toml
+          cp uefi-overlay-woa/Resources/DTBs/caihong.dtb Mu-Silicium/Resources/DTBs/caihong.dtb
+          sha256sum Mu-Silicium/Resources/DTBs/caihong.dtb
+          # SM8650 has no ACTLR_EL1 unimplemented errata; must be 0 (see giulia-uefi-acpi)
+          sed -i 's/^  HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA         = 1/  HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA         = 0/' \
+            Mu-Silicium/Silicon/Qualcomm/LanaiPkg/LanaiPkg.dsc.inc
+          grep -n "HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA" Mu-Silicium/Silicon/Qualcomm/LanaiPkg/LanaiPkg.dsc.inc
+
+      - name: Install toolchain
+        working-directory: Mu-Silicium
+        run: |
+          sudo apt-get update -qq
+          bash ./setup_env.sh -p apt
+
+      - name: Build caihong WOA
+        working-directory: Mu-Silicium
+        run: |
+          set -euo pipefail
+          export CLANGPDB_AARCH64_PREFIX=aarch64-linux-gnu-
+          python3 build_uefi.py -d caihong -r "$BUILD_MODE" -c
+          ls -la Mu-caihong* || true
+          cp Mu-caihong*.img "../Mu-caihong-woa-${BUILD_MODE}.img"
+          cp Build/BUILDLOG_caihongPkg.txt "../BUILDLOG_caihongPkg-woa-${BUILD_MODE}.txt" || true
+
+      - name: Upload image to release
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ls -la Mu-caihong-woa-*.img
+          gh release view ci-artifacts >/dev/null 2>&1 || gh release create ci-artifacts --title "CI artifacts" --notes "Automated UEFI builds (caihong)." --prerelease
+          gh release upload ci-artifacts "Mu-caihong-woa-${BUILD_MODE}.img" --clobber
+          if [ -f "BUILDLOG_caihongPkg-woa-${BUILD_MODE}.txt" ]; then
+            gh release upload ci-artifacts "BUILDLOG_caihongPkg-woa-${BUILD_MODE}.txt" --clobber
+          fi
