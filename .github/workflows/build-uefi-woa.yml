@@ -4,10 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       build_mode:
-        description: "Build mode (RELEASE/DEBUG)"
-        default: RELEASE
+        description: "Build mode (DEBUG/RELEASE)"
+        default: DEBUG
         type: choice
-        options: [RELEASE, DEBUG]
+        options: [DEBUG, RELEASE]
       mu_commit:
         description: "Mu-Silicium commit"
         default: "3aa95a72d469234755e2bcf2841ec6c0e83863e9"
@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 150
     env:
       MU_COMMIT: ${{ github.event.inputs.mu_commit || '3aa95a72d469234755e2bcf2841ec6c0e83863e9' }}
-      BUILD_MODE: ${{ github.event.inputs.build_mode || 'RELEASE' }}
+      BUILD_MODE: ${{ github.event.inputs.build_mode || 'DEBUG' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -54,6 +54,11 @@ jobs:
           sed -i 's/^  HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA         = 1/  HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA         = 0/' \
             Mu-Silicium/Silicon/Qualcomm/LanaiPkg/LanaiPkg.dsc.inc
           grep -n "HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA" Mu-Silicium/Silicon/Qualcomm/LanaiPkg/LanaiPkg.dsc.inc
+          # Bring-up patches from giulia-uefi-acpi: frame-buffer log buffer + FDT HOB from SEC
+          (cd Mu-Silicium && git apply -v \
+            --include='Silicon/Silicium/SiliciumPkg/Library/FrameBufferSerialPortLib/*' \
+            --include='Silicon/Silicium/SiliciumPkg/Sec/*' \
+            ../uefi-overlay-woa/patches/giulia-bringup.patch)
 
       - name: Install toolchain
         working-directory: Mu-Silicium

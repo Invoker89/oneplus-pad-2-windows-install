@@ -107,3 +107,6 @@
   INF Binaries/giulia/QcomPkg/Drivers/RNGDxe/RngDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/PILDxe/PILDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/PILProxyDxe/PILProxyDxe.inf
+
+  # Debug log to file (ESP /woa-log.txt)
+  INF caihongPkg/Drivers/LogToFileDxe/LogToFileDxe.inf

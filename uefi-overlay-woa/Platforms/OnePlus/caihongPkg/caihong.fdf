@@ -61,6 +61,12 @@ READ_LOCK_STATUS   = TRUE
   # IORT DT
   INF QcomPkg/Drivers/IortDtDxe/IortDtDxe.inf
 
+  # Device Tree (installs gFdtTableGuid from the SEC FDT HOB)
+  INF caihongPkg/Drivers/FdtDxe/FdtDxe.inf
+
+  # PSCI diagnostics
+  INF caihongPkg/Drivers/PsciDiagDxe/PsciDiagDxe.inf
+
   !include QcomPkg/Extra.fdf.inc
 
 [FV.FVMAIN_COMPACT]

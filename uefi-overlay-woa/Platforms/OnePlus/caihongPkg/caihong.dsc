@@ -95,3 +95,10 @@
   # ACPI tables (embedded, installed via AcpiTablesDxe)
   #
   caihongPkg/Drivers/AcpiTablesDxe/AcpiTablesDxe.inf
+
+  #
+  # Device Tree / PSCI diagnostics / log to file
+  #
+  caihongPkg/Drivers/FdtDxe/FdtDxe.inf
+  caihongPkg/Drivers/PsciDiagDxe/PsciDiagDxe.inf
+  caihongPkg/Drivers/LogToFileDxe/LogToFileDxe.inf
