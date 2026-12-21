@@ -18,6 +18,9 @@ on:
       - "uefi-overlay/**"
       - ".github/workflows/build-uefi.yml"
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -62,10 +65,15 @@ jobs:
           python3 build_uefi.py -d caihong -r "$BUILD_MODE" -c
           ls -la Mu-caihong* || true
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: caihong-uefi-${{ github.event.inputs.build_mode || 'DEBUG' }}
-          path: |
-            Mu-Silicium/Mu-caihong*
-            Mu-Silicium/Build/caihongPkg/**/BUILDLOG*.txt
-          if-no-files-found: warn
+      - name: Upload image to release
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ls -la Mu-Silicium/Mu-caihong*
+          gh release view ci-artifacts >/dev/null 2>&1 || gh release create ci-artifacts --title "CI artifacts" --notes "Automated UEFI builds (caihong)." --prerelease
+          gh release upload ci-artifacts Mu-Silicium/Mu-caihong*.img --clobber
+          if [ -f Mu-Silicium/Build/BUILDLOG_caihongPkg.txt ]; then
+            gh release upload ci-artifacts Mu-Silicium/Build/BUILDLOG_caihongPkg.txt --clobber
+          fi
