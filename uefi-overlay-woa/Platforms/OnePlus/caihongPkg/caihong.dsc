@@ -90,6 +90,11 @@
   #
   ConfigurationMapLib|caihongPkg/Library/ConfigurationMapLib/ConfigurationMapLib.inf
 
+  #
+  # Open-source UFS/SCSI stack
+  #
+  UefiScsiLib|MdePkg/Library/UefiScsiLib/UefiScsiLib.inf
+
 [Components]
   #
   # ACPI tables (embedded, installed via AcpiTablesDxe)
