@@ -34,13 +34,17 @@
 
   INF MdeModulePkg/Universal/DevicePathDxe/DevicePathDxe.inf
 
-  INF Binaries/giulia/MdeModulePkg/Universal/Disk/DiskIoDxe/DiskIoDxe.inf
-  INF Binaries/giulia/MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf
+  INF MdeModulePkg/Universal/Disk/DiskIoDxe/DiskIoDxe.inf
+  INF MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf
 
   INF FatPkg/EnhancedFatDxe/Fat.inf
   INF MdeModulePkg/Universal/Disk/UnicodeCollation/EnglishDxe/EnglishDxe.inf
 
-  INF Binaries/giulia/QcomPkg/Drivers/UFSDxe/UFSDxe.inf
+  # Open-source caihong UFS host controller + EDK2 UFS/SCSI stack (replaces Binaries/giulia UFSDxe)
+  INF caihongPkg/Drivers/Pad2UfsDxe/Pad2UfsDxe.inf
+  INF MdeModulePkg/Bus/Ufs/UfsPassThruDxe/UfsPassThruDxe.inf
+  INF MdeModulePkg/Bus/Scsi/ScsiBusDxe/ScsiBusDxe.inf
+  INF MdeModulePkg/Bus/Scsi/ScsiDiskDxe/ScsiDiskDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/CmdDbDxe/CmdDbDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/PwrUtilsDxe/PwrUtilsDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/RpmhDxe/RpmhDxe.inf
