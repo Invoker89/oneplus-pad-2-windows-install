@@ -50,7 +50,9 @@ jobs:
 
       - name: Install toolchain
         working-directory: Mu-Silicium
-        run: bash ./setup_env.sh -p apt
+        run: |
+          sudo apt-get update -qq
+          bash ./setup_env.sh -p apt
 
       - name: Build caihong
         working-directory: Mu-Silicium
