@@ -1,0 +1,40 @@
+## @file
+#  OnePlus Pad 2 (caihong) open-source UFS host controller DXE driver.
+#
+#  SPDX-License-Identifier: GPL-2.0-only
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = Pad2UfsDxe
+  FILE_GUID                      = 9F3C2A71-8D4E-4B6F-A1C2-7E5D9B0A4C11
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = Pad2UfsDxeEntryPoint
+
+[Sources]
+  Pad2UfsDxe.c
+  Pad2UfsHc.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+
+[LibraryClasses]
+  UefiDriverEntryPoint
+  UefiBootServicesTableLib
+  DebugLib
+  BaseLib
+  BaseMemoryLib
+  IoLib
+  CacheMaintenanceLib
+  MemoryAllocationLib
+  PrintLib
+
+[Protocols]
+  gEfiDevicePathProtocolGuid
+  gEdkiiUfsHostControllerProtocolGuid
+  gEdkiiUfsHcPlatformProtocolGuid
+
+[Depex]
+  TRUE
