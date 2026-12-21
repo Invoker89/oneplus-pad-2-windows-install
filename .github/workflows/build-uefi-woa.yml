@@ -54,11 +54,10 @@ jobs:
           sed -i 's/^  HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA         = 1/  HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA         = 0/' \
             Mu-Silicium/Silicon/Qualcomm/LanaiPkg/LanaiPkg.dsc.inc
           grep -n "HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA" Mu-Silicium/Silicon/Qualcomm/LanaiPkg/LanaiPkg.dsc.inc
-          # Bring-up patches from giulia-uefi-acpi: frame-buffer log buffer + FDT HOB from SEC
-          (cd Mu-Silicium && git apply -v \
-            --include='Silicon/Silicium/SiliciumPkg/Library/FrameBufferSerialPortLib/*' \
-            --include='Silicon/Silicium/SiliciumPkg/Sec/*' \
-            ../uefi-overlay-woa/patches/giulia-bringup.patch)
+          # Bring-up overrides from giulia-uefi-acpi: frame-buffer log buffer + FDT HOB from SEC
+          cp -r uefi-overlay-woa/overrides/. Mu-Silicium/
+          grep -n 'LOG_MAGIC' Mu-Silicium/Silicon/Silicium/SiliciumPkg/Library/FrameBufferSerialPortLib/FrameBufferSerialPortLib.c | head -n 3
+          grep -n 'mDeviceTreeBase' Mu-Silicium/Silicon/Silicium/SiliciumPkg/Sec/Sec.c | head -n 3
 
       - name: Install toolchain
         working-directory: Mu-Silicium
