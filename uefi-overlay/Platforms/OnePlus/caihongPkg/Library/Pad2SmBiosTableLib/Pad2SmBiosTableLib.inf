@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = Pad2SmBiosTableLib
+  FILE_GUID                      = 7C2E1B48-9F05-4A7D-8C31-5E4B2A9D0F62
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = SmBiosTableLib|DXE_DRIVER
+
+[Sources]
+  Pad2SmBiosTableLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  SiliciumPkg/SiliciumPkg.dec
+
+[LibraryClasses]
+  BaseLib

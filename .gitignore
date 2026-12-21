@@ -1,0 +1,13 @@
+# local / research files (not part of the public repo)
+refs/
+backups/
+restore-assets/
+out/
+*.log
+*.iso
+*.wim
+*.esd
+
+# python
+__pycache__/
+*.pyc
