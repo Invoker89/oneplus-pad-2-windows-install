@@ -29,6 +29,7 @@
   IoLib
   CacheMaintenanceLib
   MemoryAllocationLib
+  PrintLib
 
 [Protocols]
   gEdkiiUfsHostControllerProtocolGuid

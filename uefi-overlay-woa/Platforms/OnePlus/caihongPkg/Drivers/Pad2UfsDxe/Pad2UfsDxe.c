@@ -12,6 +12,35 @@
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiDriverEntryPoint.h>
 #include <Library/DebugLib.h>
+#include <Library/PrintLib.h>
+#include <Library/BaseLib.h>
+
+//
+// Stop dead on a forbidden UFS access (hardware doorbell write guard).
+// Defined before Pad2UfsHc.h, which calls it.
+//
+STATIC
+VOID
+Pad2Stop (
+  IN CHAR16      *Stage,
+  IN EFI_STATUS  Status
+  )
+{
+  CHAR16 Buffer[192];
+
+  UnicodeSPrint (
+    Buffer,
+    sizeof (Buffer),
+    L"\r\nPAD2 UFS GUARD STOP: %s failed: %r\r\n",
+    Stage,
+    Status
+    );
+  if (gST != NULL && gST->ConOut != NULL) {
+    gST->ConOut->OutputString (gST->ConOut, Buffer);
+  }
+  DEBUG ((DEBUG_ERROR, "PAD2 UFS GUARD STOP: %s (%r)\n", Stage, Status));
+  CpuDeadLoop ();
+}
 
 #include "Pad2UfsHc.h"
 
