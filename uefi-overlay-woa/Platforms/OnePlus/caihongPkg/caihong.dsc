@@ -111,7 +111,6 @@
   #
   # Open-source caihong UFS host controller + EDK2 UFS/SCSI/Disk/FAT stack
   #
-  caihongPkg/Drivers/Pad2UfsDxe/Pad2UfsDxe.inf
   MdeModulePkg/Bus/Ufs/UfsPassThruDxe/UfsPassThruDxe.inf
   MdeModulePkg/Bus/Scsi/ScsiBusDxe/ScsiBusDxe.inf
   MdeModulePkg/Bus/Scsi/ScsiDiskDxe/ScsiDiskDxe.inf

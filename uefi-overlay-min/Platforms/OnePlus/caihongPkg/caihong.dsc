@@ -95,7 +95,6 @@
   MdeModulePkg/Universal/Disk/DiskIoDxe/DiskIoDxe.inf
   MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf
   FatPkg/EnhancedFatDxe/Fat.inf
-  caihongPkg/Drivers/Pad2UfsDxe/Pad2UfsDxe.inf
   caihongPkg/Drivers/AcpiTablesDxe/AcpiTablesDxe.inf
   caihongPkg/Drivers/FdtDxe/FdtDxe.inf
   caihongPkg/Drivers/PsciDiagDxe/PsciDiagDxe.inf

@@ -21,6 +21,41 @@
 
 #include <Configuration/BootDevices.h>
 
+#include <Library/BaseLib.h>
+#include <Library/BaseMemoryLib.h>
+#include <Library/CacheMaintenanceLib.h>
+#include <Library/IoLib.h>
+#include <Library/PrintLib.h>
+
+//
+// Stop dead on a forbidden UFS access (hardware doorbell write guard).
+// Defined before Pad2UfsHc.h, which calls it.
+//
+STATIC
+VOID
+Pad2Stop (
+  IN CHAR16      *Stage,
+  IN EFI_STATUS  Status
+  )
+{
+  CHAR16 Buffer[192];
+
+  UnicodeSPrint (
+    Buffer,
+    sizeof (Buffer),
+    L"\r\nPAD2 UFS GUARD STOP: %s failed: %r\r\n",
+    Stage,
+    Status
+    );
+  if (gST != NULL && gST->ConOut != NULL) {
+    gST->ConOut->OutputString (gST->ConOut, Buffer);
+  }
+  DEBUG ((DEBUG_ERROR, "PAD2 UFS GUARD STOP: %s (%r)\n", Stage, Status));
+  CpuDeadLoop ();
+}
+
+#include "Pad2UfsHc.h"
+
 #include "BootManager.h"
 
 //
@@ -39,6 +74,23 @@ EFIAPI
 PlatformBootManagerBeforeConsole ()
 {
   DEBUG ((DEBUG_ERROR, "CAIHONG_BDS: BeforeConsole enter\n"));
+
+  //
+  // Bring up the caihong UFS host controller here, at BDS stage, exactly like
+  // the proven pad2-os Shelf does (all other DXE drivers are already loaded).
+  //
+  {
+    STATIC BOOLEAN UfsProbed = FALSE;
+
+    if (!UfsProbed) {
+      EFI_HANDLE  UfsHandle = NULL;
+      EFI_STATUS  UfsStatus;
+
+      UfsProbed = TRUE;
+      UfsStatus = Pad2UfsHcStart (&UfsHandle);
+      DEBUG ((DEBUG_ERROR, "CAIHONG_BDS: UFS probe -> %r handle=%p\n", UfsStatus, UfsHandle));
+    }
+  }
 
   // Signal End Of DXE
   EfiEventGroupSignal (&gEfiEndOfDxeEventGroupGuid);
