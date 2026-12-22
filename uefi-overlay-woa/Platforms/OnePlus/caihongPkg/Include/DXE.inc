@@ -88,7 +88,6 @@
   INF Binaries/giulia/QcomPkg/Drivers/SSRDxe/SSRDxe.inf
   # Crashes
   # INF Binaries/giulia/QcomPkg/Drivers/GLinkDxe/GLinkDxe.inf
-  INF Binaries/giulia/QcomPkg/Drivers/OcdtDxe/OplusProject.inf
   INF Binaries/giulia/QcomPkg/Drivers/PmicGlinkDxe/PmicGlinkDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/QcomChargerDxe/QcomChargerDxeLA.inf
   INF Binaries/giulia/QcomPkg/Drivers/UsbPwrCtrlDxe/UsbPwrCtrlDxe.inf
@@ -114,3 +113,4 @@
 
   # Debug log to file (ESP /woa-log.txt)
   INF caihongPkg/Drivers/LogToFileDxe/LogToFileDxe.inf
+
