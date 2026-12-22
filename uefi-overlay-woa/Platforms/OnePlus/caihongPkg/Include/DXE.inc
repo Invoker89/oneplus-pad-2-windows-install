@@ -49,8 +49,8 @@
   INF Binaries/giulia/QcomPkg/Drivers/RpmhDxe/RpmhDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/NpaDxe/NpaDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/ULogDxe/ULogDxe.inf
+  INF Binaries/giulia/QcomPkg/Drivers/IPCCDxe/IPCCDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/VcsDxe/VcsDxe.inf
-  INF Binaries/giulia/QcomPkg/Drivers/ClockDxe/ClockDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/SPMIDxe/SPMIDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/ICBDxe/ICBDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/SmemDxe/SmemDxe.inf
