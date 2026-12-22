@@ -166,6 +166,7 @@ PlatformBootManagerBeforeConsole ()
       mCaihongUfsHce  = MmioRead32 (0x01D84034U);
       mCaihongUfsHcs  = MmioRead32 (0x01D84030U);
       // TEMP: UFS is started early by Pad2UfsDxe before ClockDxe (debug logging)
+      (VOID)&Pad2UfsHcStart;
       UfsStatus = EFI_SUCCESS;
       mCaihongUfsStatus = UfsStatus;
       DEBUG ((DEBUG_ERROR, "CAIHONG_BDS: UFS probe -> %r handle=%p\n", UfsStatus, UfsHandle));
