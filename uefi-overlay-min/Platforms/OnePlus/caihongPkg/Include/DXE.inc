@@ -33,6 +33,4 @@
   INF MdeModulePkg/Universal/Disk/DiskIoDxe/DiskIoDxe.inf
   INF MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf
   INF FatPkg/EnhancedFatDxe/Fat.inf
-  INF caihongPkg/Drivers/FdtDxe/FdtDxe.inf
-  INF caihongPkg/Drivers/PsciDiagDxe/PsciDiagDxe.inf
   INF caihongPkg/Drivers/LogToFileDxe/LogToFileDxe.inf
