@@ -782,11 +782,10 @@ Pad2UfsHcStart (
     return Status;
   }
 
-  Status = gBS->ConnectController (Handle, NULL, NULL, TRUE);
-  if (EFI_ERROR (Status)) {
-    Pad2UfsQuiesceHardware ();
-    return Status;
-  }
+  // At early DXE the UFS/SCSI drivers may not be loaded yet, so ConnectController
+  // can return EFI_NOT_FOUND.  The protocols are already installed, and the
+  // reconnect timer (plus normal DXE binding) will connect them once loaded.
+  (VOID)gBS->ConnectController (Handle, NULL, NULL, TRUE);
 
   *UfsControllerHandle = Handle;
   return EFI_SUCCESS;
