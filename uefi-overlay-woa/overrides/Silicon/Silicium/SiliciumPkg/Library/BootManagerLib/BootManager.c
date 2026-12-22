@@ -56,6 +56,67 @@ Pad2Stop (
 
 #include "Pad2UfsHc.h"
 
+#include <Protocol/SimpleFileSystem.h>
+
+//
+// Write a small marker file directly through SimpleFileSystem (works in
+// RELEASE builds where DEBUG output is compiled out).  Tries every volume.
+//
+STATIC
+VOID
+CaihongWriteMarker (
+  IN CHAR16  *Name,
+  IN CHAR16  *Text
+  )
+{
+  EFI_STATUS                       Status;
+  EFI_HANDLE                       *Handles = NULL;
+  UINTN                            HandleCount = 0;
+  UINTN                            Index;
+  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL  *Fs;
+  EFI_FILE_PROTOCOL                *Root;
+  EFI_FILE_PROTOCOL                *File;
+  UINTN                            Len;
+
+  Status = gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL, &HandleCount, &Handles);
+  if (EFI_ERROR (Status)) {
+    return;
+  }
+  for (Index = 0; Index < HandleCount; Index++) {
+    Fs = NULL;
+    if (EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs)) || (Fs == NULL)) {
+      continue;
+    }
+    Root = NULL;
+    if (EFI_ERROR (Fs->OpenVolume (Fs, &Root)) || (Root == NULL)) {
+      continue;
+    }
+    File = NULL;
+    if (!EFI_ERROR (Root->Open (Root, &File, Name, EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE | EFI_FILE_MODE_CREATE, 0)) && (File != NULL)) {
+      Len = StrLen (Text) * sizeof (CHAR16);
+      File->SetPosition (File, 0);
+      File->Write (File, &Len, Text);
+      File->Flush (File);
+      File->Close (File);
+    }
+    Root->Close (Root);
+  }
+  if (Handles != NULL) {
+    FreePool (Handles);
+  }
+}
+
+STATIC
+VOID
+CaihongPrint (
+  IN CHAR16  *Text
+  )
+{
+  if ((gST != NULL) && (gST->ConOut != NULL)) {
+    gST->ConOut->OutputString (gST->ConOut, Text);
+  }
+}
+
 #include "BootManager.h"
 
 //
@@ -85,10 +146,14 @@ PlatformBootManagerBeforeConsole ()
     if (!UfsProbed) {
       EFI_HANDLE  UfsHandle = NULL;
       EFI_STATUS  UfsStatus;
+      CHAR16      Msg[128];
 
       UfsProbed = TRUE;
       UfsStatus = Pad2UfsHcStart (&UfsHandle);
       DEBUG ((DEBUG_ERROR, "CAIHONG_BDS: UFS probe -> %r handle=%p\n", UfsStatus, UfsHandle));
+      UnicodeSPrint (Msg, sizeof (Msg), L"CAIHONG UFS probe: %r handle=%p\r\n", UfsStatus, UfsHandle);
+      CaihongPrint (Msg);
+      CaihongWriteMarker (L"\\woa-ufs.txt", Msg);
     }
   }
 
@@ -158,6 +223,7 @@ PlatformBootManagerAfterConsole ()
   (VOID)Status;
 
   DEBUG ((DEBUG_ERROR, "CAIHONG_BDS: AfterConsole enter\n"));
+  CaihongWriteMarker (L"\\woa-after.txt", L"CAIHONG BDS reached AfterConsole\r\n");
 
   // Post Setup GOP
   PostGopSetup (&GopProtocol);
@@ -260,6 +326,7 @@ PlatformBootManagerUnableToBoot ()
   DeviceBootManagerUnableToBoot ();
 
   DEBUG ((DEBUG_ERROR, "CAIHONG_BDS: UnableToBoot (no boot option succeeded)\n"));
+  CaihongWriteMarker (L"\\woa-unable.txt", L"CAIHONG BDS reached UnableToBoot\r\n");
   Print (L"No Operating System Found! Please make sure that an OS is Installed.\n");
 
   // Wait 10s
