@@ -106,6 +106,12 @@ CaihongWriteMarker (
   }
 }
 
+STATIC EFI_STATUS  mCaihongUfsStatus = EFI_NOT_STARTED;
+STATIC UINT32      mCaihongUfsGdsc   = 0;
+STATIC UINT32      mCaihongUfsAhb    = 0;
+STATIC UINT32      mCaihongUfsHce    = 0;
+STATIC UINT32      mCaihongUfsHcs    = 0;
+
 STATIC
 VOID
 CaihongPrint (
@@ -149,7 +155,12 @@ PlatformBootManagerBeforeConsole ()
       CHAR16      Msg[128];
 
       UfsProbed = TRUE;
+      mCaihongUfsGdsc = MmioRead32 (0x00177004U);
+      mCaihongUfsAhb  = MmioRead32 (0x00177024U);
+      mCaihongUfsHce  = MmioRead32 (0x01D84034U);
+      mCaihongUfsHcs  = MmioRead32 (0x01D84030U);
       UfsStatus = Pad2UfsHcStart (&UfsHandle);
+      mCaihongUfsStatus = UfsStatus;
       DEBUG ((DEBUG_ERROR, "CAIHONG_BDS: UFS probe -> %r handle=%p\n", UfsStatus, UfsHandle));
       UnicodeSPrint (Msg, sizeof (Msg), L"CAIHONG UFS probe: %r handle=%p\r\n", UfsStatus, UfsHandle);
       CaihongPrint (Msg);
@@ -223,6 +234,7 @@ PlatformBootManagerAfterConsole ()
   (VOID)Status;
 
   DEBUG ((DEBUG_ERROR, "CAIHONG_BDS: AfterConsole enter\n"));
+  Print (L"CAIHONG UFS: st=%r gdsc=%x ahb=%x hce=%x hcs=%x\n", mCaihongUfsStatus, mCaihongUfsGdsc, mCaihongUfsAhb, mCaihongUfsHce, mCaihongUfsHcs);
   CaihongWriteMarker (L"\\woa-after.txt", L"CAIHONG BDS reached AfterConsole\r\n");
 
   // Post Setup GOP
@@ -327,10 +339,11 @@ PlatformBootManagerUnableToBoot ()
 
   DEBUG ((DEBUG_ERROR, "CAIHONG_BDS: UnableToBoot (no boot option succeeded)\n"));
   CaihongWriteMarker (L"\\woa-unable.txt", L"CAIHONG BDS reached UnableToBoot\r\n");
+  Print (L"CAIHONG UFS(final): st=%r gdsc=%x ahb=%x hce=%x hcs=%x\n", mCaihongUfsStatus, mCaihongUfsGdsc, mCaihongUfsAhb, mCaihongUfsHce, mCaihongUfsHcs);
   Print (L"No Operating System Found! Please make sure that an OS is Installed.\n");
 
-  // Wait 10s
-  gBS->Stall (10000000);
+  // Wait 30s
+  gBS->Stall (30000000);
 
   // Shutdown
   gRT->ResetSystem (EfiResetShutdown, EFI_SUCCESS, 0, NULL);
