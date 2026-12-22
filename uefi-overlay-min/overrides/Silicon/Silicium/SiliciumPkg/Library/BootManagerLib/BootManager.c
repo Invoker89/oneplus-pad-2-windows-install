@@ -235,6 +235,17 @@ PlatformBootManagerAfterConsole ()
 
   DEBUG ((DEBUG_ERROR, "CAIHONG_BDS: AfterConsole enter\n"));
   Print (L"CAIHONG UFS: st=%r gdsc=%x ahb=%x hce=%x hcs=%x\n", mCaihongUfsStatus, mCaihongUfsGdsc, mCaihongUfsAhb, mCaihongUfsHce, mCaihongUfsHcs);
+  {
+    EFI_HANDLE  *H = NULL;
+    UINTN       N = 0;
+    EFI_STATUS  S1 = gBS->LocateHandleBuffer (ByProtocol, &gEfiBlockIoProtocolGuid, NULL, &N, &H);
+    Print (L"CAIHONG BlockIo: st=%r n=%x\n", S1, (UINT32)N);
+    if (H != NULL) { FreePool (H); H = NULL; }
+    N = 0;
+    S1 = gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL, &N, &H);
+    Print (L"CAIHONG SimpleFS: st=%r n=%x\n", S1, (UINT32)N);
+    if (H != NULL) { FreePool (H); }
+  }
   CaihongWriteMarker (L"\\woa-after.txt", L"CAIHONG BDS reached AfterConsole\r\n");
 
   // Post Setup GOP

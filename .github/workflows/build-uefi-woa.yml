@@ -65,12 +65,31 @@ jobs:
           sudo apt-get update -qq
           bash ./setup_env.sh -p apt
 
+      - name: Prepare UEFI environment (submodules/pip)
+        working-directory: Mu-Silicium
+        run: |
+          set -euo pipefail
+          export CLANGPDB_AARCH64_PREFIX=aarch64-linux-gnu-
+          python3 Platforms/OnePlus/caihongPkg/DeviceBuild.py --setup -t "$BUILD_MODE"
+          python3 Platforms/OnePlus/caihongPkg/DeviceBuild.py --update -t "$BUILD_MODE"
+
+      - name: Re-apply local overrides after stuart update
+        run: |
+          set -euo pipefail
+          cp -r uefi-overlay-woa/overrides/. Mu-Silicium/
+          sed -i 's/^  HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA         = 1/  HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA         = 0/' \
+            Mu-Silicium/Silicon/Qualcomm/LanaiPkg/LanaiPkg.dsc.inc
+          grep -n "HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA" Mu-Silicium/Silicon/Qualcomm/LanaiPkg/LanaiPkg.dsc.inc
+          grep -n 'LOG_MAGIC' Mu-Silicium/Silicon/Silicium/SiliciumPkg/Library/FrameBufferSerialPortLib/FrameBufferSerialPortLib.c | head -n 3
+          grep -n 'UfsNoData' Mu-Silicium/Mu_Basecore/MdeModulePkg/Bus/Ufs/UfsPassThruDxe/UfsPassThruHci.c | head -n 3
+
       - name: Build caihong WOA
         working-directory: Mu-Silicium
         run: |
           set -euo pipefail
           export CLANGPDB_AARCH64_PREFIX=aarch64-linux-gnu-
-          python3 build_uefi.py -d caihong -r "$BUILD_MODE" -c
+          mkdir -p Build
+          python3 build_uefi.py -d caihong -r "$BUILD_MODE"
           ls -la Mu-caihong* || true
           cp Mu-caihong*.img "../Mu-caihong-woa-${BUILD_MODE}.img"
           cp Build/BUILDLOG_caihongPkg.txt "../BUILDLOG_caihongPkg-woa-${BUILD_MODE}.txt" || true

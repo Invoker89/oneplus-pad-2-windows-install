@@ -56,3 +56,4 @@
   gEdkiiUfsHostControllerProtocolGuid
   gEdkiiUfsHcPlatformProtocolGuid
   gEfiSimpleFileSystemProtocolGuid
+  gEfiBlockIoProtocolGuid
