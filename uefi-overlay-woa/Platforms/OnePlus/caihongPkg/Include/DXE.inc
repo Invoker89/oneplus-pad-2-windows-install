@@ -82,7 +82,6 @@
 
   INF Binaries/giulia/QcomPkg/Drivers/ButtonsDxe/ButtonsDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/ChargerExDxe/ChargerExDxe.inf
-  INF Binaries/giulia/QcomPkg/Drivers/IPCCDxe/IPCCDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/Smp2pDxe/Smp2pDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/SSRDxe/SSRDxe.inf
   # Crashes
