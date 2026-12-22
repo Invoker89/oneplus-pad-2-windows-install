@@ -142,6 +142,12 @@ PlatformBootManagerBeforeConsole ()
 {
   DEBUG ((DEBUG_ERROR, "CAIHONG_BDS: BeforeConsole enter\n"));
 
+  // Freeze here for 20 s in DEBUG builds so the on-screen log can be photographed
+  if (gST != NULL && gST->ConOut != NULL) {
+    gST->ConOut->OutputString (gST->ConOut, L"\r\nCAIHONG BDS REACHED - pausing 20s for photo...\r\n");
+  }
+  gBS->Stall (20000000);
+
   //
   // Bring up the caihong UFS host controller here, at BDS stage, exactly like
   // the proven pad2-os Shelf does (all other DXE drivers are already loaded).
