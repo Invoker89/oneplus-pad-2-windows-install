@@ -364,8 +364,7 @@ ScsiDiskDriverBindingStart (
       DEBUG ((DEBUG_ERROR, "ScsiDisk: IsWriteProtected() fails. Status = %r\n", Status));
     }
 
-    (VOID)WriteProtectionEnabled;
-    ScsiDiskDevice->BlkIo.Media->ReadOnly = TRUE;
+    ScsiDiskDevice->BlkIo.Media->ReadOnly = WriteProtectionEnabled;
   }
 
   //
