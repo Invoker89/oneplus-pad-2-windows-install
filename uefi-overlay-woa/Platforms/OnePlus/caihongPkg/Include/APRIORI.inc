@@ -28,6 +28,7 @@ APRIORI DXE {
   INF Binaries/giulia/QcomPkg/Drivers/NpaDxe/NpaDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/RpmhDxe/RpmhDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/VcsDxe/VcsDxe.inf
+  INF Binaries/giulia/QcomPkg/Drivers/ClockDxe/ClockDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/ICBDxe/ICBDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/ShmBridgeDxe/ShmBridgeDxeLA.inf
   INF Binaries/giulia/QcomPkg/Drivers/TzDxe/ScmDxeCompat.inf
