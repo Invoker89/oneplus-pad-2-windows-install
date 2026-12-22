@@ -61,7 +61,6 @@ APRIORI DXE {
   INF MdeModulePkg/Universal/Variable/RuntimeDxe/VariableRuntimeDxe.inf
 
   INF Binaries/giulia/QcomPkg/Drivers/DDRInfoDxe/DDRInfoDxe.inf
-  INF Binaries/giulia/QcomPkg/Drivers/FeatureEnablerDxe/FeatureEnablerDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/PILProxyDxe/PILProxyDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/PILDxe/PILDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/GLinkDxe/GLinkDxe.inf
@@ -122,4 +121,5 @@ APRIORI DXE {
 
   INF Binaries/giulia/QcomPkg/Drivers/RscDxe/RscDxe.inf
 }
+
 

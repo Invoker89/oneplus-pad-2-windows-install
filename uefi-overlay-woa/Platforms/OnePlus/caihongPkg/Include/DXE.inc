@@ -74,7 +74,6 @@
   INF Binaries/giulia/QcomPkg/Drivers/SPIDxe/SPIDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/I2CDxe/I2CDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/SdccDxe/SdccDxe.inf
-  INF Binaries/giulia/QcomPkg/Drivers/FeatureEnablerDxe/FeatureEnablerDxe.inf
 
 !if $(USE_CUSTOM_DISPLAY_DRIVER) == 1
   INF Binaries/giulia/QcomPkg/Drivers/DisplayDxe/DisplayDxe.inf
@@ -113,4 +112,5 @@
 
   # Debug log to file (ESP /woa-log.txt)
   INF caihongPkg/Drivers/LogToFileDxe/LogToFileDxe.inf
+
 
