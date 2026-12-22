@@ -190,5 +190,10 @@ LogToFileDxeInitialize (
          );
   gBS->SetTimer (TimerEvent, TimerPeriodic, 2 * 1000 * 1000 * 10);
 
+  // TEMP debug: give storage time to enumerate, then flush before later drivers
+  // (ClockDxe etc) can crash the system.
+  gBS->Stall (4000000);
+  FlushLogToFile ();
+
   return EFI_SUCCESS;
 }

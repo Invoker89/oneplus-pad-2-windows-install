@@ -364,7 +364,9 @@ ScsiDiskDriverBindingStart (
       DEBUG ((DEBUG_ERROR, "ScsiDisk: IsWriteProtected() fails. Status = %r\n", Status));
     }
 
-    ScsiDiskDevice->BlkIo.Media->ReadOnly = WriteProtectionEnabled;
+    // TEMP debug: allow writes through to UFS guard (which is temporarily unlocked)
+    (VOID)WriteProtectionEnabled;
+    ScsiDiskDevice->BlkIo.Media->ReadOnly = FALSE;
   }
 
   //

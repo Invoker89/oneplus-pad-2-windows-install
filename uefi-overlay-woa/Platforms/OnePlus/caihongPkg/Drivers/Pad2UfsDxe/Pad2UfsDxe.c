@@ -98,7 +98,7 @@ Pad2UfsDxeEntryPoint (
                   &mReconnectTimer
                   );
   if (!EFI_ERROR (Status)) {
-    gBS->SetTimer (mReconnectTimer, TimerPeriodic, 10 * 1000 * 1000);
+    gBS->SetTimer (mReconnectTimer, TimerPeriodic, 1 * 1000 * 1000);
   }
 
   return EFI_SUCCESS;

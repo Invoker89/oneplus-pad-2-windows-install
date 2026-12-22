@@ -27,6 +27,18 @@ APRIORI DXE {
   INF Binaries/giulia/QcomPkg/Drivers/PwrUtilsDxe/PwrUtilsDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/NpaDxe/NpaDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/RpmhDxe/RpmhDxe.inf
+
+  # TEMP debug: early storage + log-to-ESP before ClockDxe
+  INF MdeModulePkg/Universal/DevicePathDxe/DevicePathDxe.inf
+  INF MdeModulePkg/Universal/Disk/DiskIoDxe/DiskIoDxe.inf
+  INF MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf
+  INF MdeModulePkg/Universal/Disk/UnicodeCollation/EnglishDxe/EnglishDxe.inf
+  INF caihongPkg/Drivers/Pad2UfsDxe/Pad2UfsDxe.inf
+  INF MdeModulePkg/Bus/Ufs/UfsPassThruDxe/UfsPassThruDxe.inf
+  INF MdeModulePkg/Bus/Scsi/ScsiBusDxe/ScsiBusDxe.inf
+  INF MdeModulePkg/Bus/Scsi/ScsiDiskDxe/ScsiDiskDxe.inf
+  INF FatPkg/EnhancedFatDxe/Fat.inf
+  INF caihongPkg/Drivers/LogToFileDxe/LogToFileDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/VcsDxe/VcsDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/ClockDxe/ClockDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/ICBDxe/ICBDxe.inf
@@ -39,20 +51,10 @@ APRIORI DXE {
   INF MdeModulePkg/Universal/ResetSystemRuntimeDxe/ResetSystemRuntimeDxe.inf
 
   INF Binaries/giulia/QcomPkg/Drivers/PmicDxe/PmicDxeLa.inf
-  INF MdeModulePkg/Universal/Disk/DiskIoDxe/DiskIoDxe.inf
-  INF MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf
 
-  INF MdeModulePkg/Universal/Disk/UnicodeCollation/EnglishDxe/EnglishDxe.inf
 
   INF Binaries/giulia/QcomPkg/Drivers/SdccDxe/SdccDxe.inf
-  # Open-source caihong UFS host controller + EDK2 UFS/SCSI stack (replaces Binaries/giulia UFSDxe)
-  INF caihongPkg/Drivers/Pad2UfsDxe/Pad2UfsDxe.inf
-  INF MdeModulePkg/Bus/Ufs/UfsPassThruDxe/UfsPassThruDxe.inf
-  INF MdeModulePkg/Bus/Scsi/ScsiBusDxe/ScsiBusDxe.inf
-  INF MdeModulePkg/Bus/Scsi/ScsiDiskDxe/ScsiDiskDxe.inf
 
-  INF FatPkg/EnhancedFatDxe/Fat.inf
-  INF caihongPkg/Drivers/LogToFileDxe/LogToFileDxe.inf
 
   INF Binaries/giulia/QcomPkg/Drivers/TzDxe/TzDxeLA.inf
 
@@ -70,7 +72,6 @@ APRIORI DXE {
   INF EmbeddedPkg/EmbeddedMonotonicCounter/EmbeddedMonotonicCounter.inf
   INF EmbeddedPkg/RealTimeClockRuntimeDxe/RealTimeClockRuntimeDxe.inf
   INF MdeModulePkg/Universal/PrintDxe/PrintDxe.inf
-  INF MdeModulePkg/Universal/DevicePathDxe/DevicePathDxe.inf
   INF MdeModulePkg/Universal/CapsuleRuntimeDxe/CapsuleRuntimeDxe.inf
   INF MdeModulePkg/Universal/HiiDatabaseDxe/HiiDatabaseDxe.inf
 
