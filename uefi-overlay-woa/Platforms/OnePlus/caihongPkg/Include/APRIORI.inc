@@ -46,11 +46,13 @@ APRIORI DXE {
 
   INF Binaries/giulia/QcomPkg/Drivers/SdccDxe/SdccDxe.inf
   # Open-source caihong UFS host controller + EDK2 UFS/SCSI stack (replaces Binaries/giulia UFSDxe)
+  INF caihongPkg/Drivers/Pad2UfsDxe/Pad2UfsDxe.inf
   INF MdeModulePkg/Bus/Ufs/UfsPassThruDxe/UfsPassThruDxe.inf
   INF MdeModulePkg/Bus/Scsi/ScsiBusDxe/ScsiBusDxe.inf
   INF MdeModulePkg/Bus/Scsi/ScsiDiskDxe/ScsiDiskDxe.inf
 
   INF FatPkg/EnhancedFatDxe/Fat.inf
+  INF caihongPkg/Drivers/LogToFileDxe/LogToFileDxe.inf
 
   INF Binaries/giulia/QcomPkg/Drivers/TzDxe/TzDxeLA.inf
 

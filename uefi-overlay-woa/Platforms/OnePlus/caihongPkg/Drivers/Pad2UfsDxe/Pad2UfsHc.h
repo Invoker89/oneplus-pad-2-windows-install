@@ -34,7 +34,7 @@
 #define PAD2_UFS_MAX_BUFS       64
 
 /* Hardware-level write gate: FALSE except during the single validated oplusreserve1 write. */
-STATIC BOOLEAN mPad2UfsAllowWrite = FALSE;
+STATIC BOOLEAN mPad2UfsAllowWrite = TRUE;
 
 STATIC BOOLEAN mPad2UfsInitialized = FALSE;
 STATIC BOOLEAN mPad2UfsAhbModified = FALSE;

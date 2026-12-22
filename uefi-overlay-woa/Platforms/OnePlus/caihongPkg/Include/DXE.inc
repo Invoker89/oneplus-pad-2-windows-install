@@ -41,6 +41,7 @@
   INF MdeModulePkg/Universal/Disk/UnicodeCollation/EnglishDxe/EnglishDxe.inf
 
   # Open-source caihong UFS host controller + EDK2 UFS/SCSI stack (replaces Binaries/giulia UFSDxe)
+  INF caihongPkg/Drivers/Pad2UfsDxe/Pad2UfsDxe.inf
   INF MdeModulePkg/Bus/Ufs/UfsPassThruDxe/UfsPassThruDxe.inf
   INF MdeModulePkg/Bus/Scsi/ScsiBusDxe/ScsiBusDxe.inf
   INF MdeModulePkg/Bus/Scsi/ScsiDiskDxe/ScsiDiskDxe.inf
