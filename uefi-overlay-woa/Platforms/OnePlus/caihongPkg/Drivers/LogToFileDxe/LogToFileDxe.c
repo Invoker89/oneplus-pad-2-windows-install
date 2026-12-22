@@ -188,7 +188,7 @@ LogToFileDxeInitialize (
          NULL,
          &TimerEvent
          );
-  gBS->SetTimer (TimerEvent, TimerPeriodic, 2 * 1000 * 1000 * 10);
+  gBS->SetTimer (TimerEvent, TimerPeriodic, 200 * 1000 * 10); // TEMP: 200ms so crash tail is not lost
 
   // TEMP debug: give storage time to enumerate, then flush before later drivers
   // (ClockDxe etc) can crash the system.
