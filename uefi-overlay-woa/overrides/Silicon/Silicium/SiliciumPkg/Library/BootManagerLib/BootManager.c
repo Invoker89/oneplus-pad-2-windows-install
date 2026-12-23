@@ -390,6 +390,22 @@ PlatformBootManagerAfterConsole ()
         }
         EFI_STATUS Cs = gBS->ConnectController (UsbCfgHandles[Ui], NULL, NULL, TRUE);
         DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: connect[%d]=%r\n", (UINT32)Ui, Cs));
+        if (!EFI_ERROR (Cs)) {
+          for (UINTN Pass = 0; Pass < 2; Pass++) {
+            EFI_HANDLE  *All = NULL;
+            UINTN       AllCount = 0;
+            UINTN       Connected = 0;
+            if (!EFI_ERROR (gBS->LocateHandleBuffer (AllHandles, NULL, NULL, &AllCount, &All)) && (All != NULL)) {
+              for (UINTN Ai = 0; Ai < AllCount; Ai++) {
+                if (!EFI_ERROR (gBS->ConnectController (All[Ai], NULL, NULL, TRUE))) {
+                  Connected++;
+                }
+              }
+              DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: connect-all pass %d handles=%d connected=%d\n", (UINT32)Pass, (UINT32)AllCount, (UINT32)Connected));
+              FreePool (All);
+            }
+          }
+        }
       }
       FreePool (UsbCfgHandles);
     }
