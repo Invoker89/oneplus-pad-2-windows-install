@@ -353,6 +353,26 @@ PlatformBootManagerAfterConsole ()
   (VOID)Status;
 
   DEBUG ((DEBUG_ERROR, "CAIHONG_BDS: AfterConsole enter\n"));
+  {
+    UINT32  UsbBase = 0x0A600000U;
+    UINT32  Cap     = MmioRead32 (UsbBase + 0x0000);
+    UINT32  Op      = UsbBase + (Cap & 0xFFU);
+    DEBUG ((
+      DEBUG_ERROR,
+      "CAIHONG XHCI: cap=%08x hcs1=%08x hcc=%08x op=%08x cmd=%08x sts=%08x p0=%08x p1=%08x gctl=%08x dcfg=%08x dctl=%08x\n",
+      Cap,
+      MmioRead32 (UsbBase + 0x0004),
+      MmioRead32 (UsbBase + 0x0010),
+      Op,
+      MmioRead32 (Op + 0x00),
+      MmioRead32 (Op + 0x04),
+      MmioRead32 (Op + 0x400),
+      MmioRead32 (Op + 0x410),
+      MmioRead32 (UsbBase + 0xC110),
+      MmioRead32 (UsbBase + 0xC700),
+      MmioRead32 (UsbBase + 0xC704)
+      ));
+  }
   CaihongWriteMarker (L"\\woa-stage.txt", L"STAGE 6: AfterConsole enter\r\n");
   Print (L"CAIHONG UFS: st=%r gdsc=%x ahb=%x hce=%x hcs=%x\n", mCaihongUfsStatus, mCaihongUfsGdsc, mCaihongUfsAhb, mCaihongUfsHce, mCaihongUfsHcs);
   {
