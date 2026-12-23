@@ -354,6 +354,20 @@ PlatformBootManagerAfterConsole ()
 
   DEBUG ((DEBUG_ERROR, "CAIHONG_BDS: AfterConsole enter\n"));
   {
+    EFI_GUID    UsbCfgGuid = { 0xe722b03f, 0xb250, 0x42ce, { 0x8e, 0xbd, 0x5b, 0xd5, 0x18, 0x12, 0xd0, 0x37 } };
+    EFI_HANDLE  *UsbCfgHandles = NULL;
+    UINTN       UsbCfgCount = 0;
+    EFI_STATUS  UsbCfgStatus = gBS->LocateHandleBuffer (ByProtocol, &UsbCfgGuid, NULL, &UsbCfgCount, &UsbCfgHandles);
+    DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: locate=%r count=%d\n", UsbCfgStatus, (UINT32)UsbCfgCount));
+    if (!EFI_ERROR (UsbCfgStatus) && (UsbCfgHandles != NULL)) {
+      for (UINTN Ui = 0; Ui < UsbCfgCount; Ui++) {
+        EFI_STATUS Cs = gBS->ConnectController (UsbCfgHandles[Ui], NULL, NULL, TRUE);
+        DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: connect[%d]=%r\n", (UINT32)Ui, Cs));
+      }
+      FreePool (UsbCfgHandles);
+    }
+  }
+  {
     UINT32  UsbBase = 0x0A600000U;
     UINT32  Cap     = MmioRead32 (UsbBase + 0x0000);
     UINT32  Op      = UsbBase + (Cap & 0xFFU);
