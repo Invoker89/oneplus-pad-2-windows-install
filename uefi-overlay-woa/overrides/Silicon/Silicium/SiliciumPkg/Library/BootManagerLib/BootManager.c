@@ -18,6 +18,11 @@
 #include <Library/BootGraphicsLib.h>
 #include <Library/BootGraphics.h>
 #include <Library/PrintLib.h>
+#include <Library/DevicePathLib.h>
+#include <Protocol/LoadedImage.h>
+#include <Protocol/DriverBinding.h>
+#include <Protocol/PciIo.h>
+#include <Protocol/Usb2HostController.h>
 #include <Guid/FileSystemInfo.h>
 
 #include <Configuration/BootDevices.h>
@@ -403,6 +408,49 @@ PlatformBootManagerAfterConsole ()
               }
               DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: connect-all pass %d handles=%d connected=%d\n", (UINT32)Pass, (UINT32)AllCount, (UINT32)Connected));
               FreePool (All);
+            }
+          }
+          {
+            EFI_HANDLE  *PciHandles = NULL;
+            UINTN       PciCount = 0;
+            EFI_HANDLE  *UsbHcHandles = NULL;
+            UINTN       UsbHcCount = 0;
+            EFI_STATUS  PciSt = gBS->LocateHandleBuffer (ByProtocol, &gEfiPciIoProtocolGuid, NULL, &PciCount, &PciHandles);
+            EFI_STATUS  HcSt = gBS->LocateHandleBuffer (ByProtocol, &gEfiUsb2HcProtocolGuid, NULL, &UsbHcCount, &UsbHcHandles);
+            DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: pciio=%r n=%d usb2hc=%r n=%d\n", PciSt, (UINT32)PciCount, HcSt, (UINT32)UsbHcCount));
+            if (!EFI_ERROR (PciSt) && (PciHandles != NULL)) {
+              EFI_HANDLE  *BindHandles = NULL;
+              UINTN       BindCount = 0;
+              if (!EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiDriverBindingProtocolGuid, NULL, &BindCount, &BindHandles))) {
+                for (UINTN Bi = 0; Bi < BindCount; Bi++) {
+                  EFI_DRIVER_BINDING_PROTOCOL  *Db = NULL;
+                  EFI_LOADED_IMAGE_PROTOCOL    *Li = NULL;
+                  if (EFI_ERROR (gBS->HandleProtocol (BindHandles[Bi], &gEfiDriverBindingProtocolGuid, (VOID **)&Db)) || (Db == NULL)) {
+                    continue;
+                  }
+                  if (EFI_ERROR (gBS->HandleProtocol (Db->ImageHandle, &gEfiLoadedImageProtocolGuid, (VOID **)&Li)) || (Li == NULL) || (Li->FilePath == NULL)) {
+                    continue;
+                  }
+                  {
+                    CHAR16  *Path = ConvertDevicePathToText (Li->FilePath, TRUE, FALSE);
+                    if ((Path != NULL) && (StrStr (Path, L"XhciDxe") != NULL)) {
+                      DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: found XhciDxe binding %p\n", Db));
+                      for (UINTN Pi = 0; Pi < PciCount; Pi++) {
+                        EFI_STATUS Ds = Db->Start (Db, PciHandles[Pi], NULL);
+                        DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: XhciDxe.Start(pci[%d])=%r\n", (UINT32)Pi, Ds));
+                      }
+                    }
+                    if (Path != NULL) {
+                      FreePool (Path);
+                    }
+                  }
+                }
+                FreePool (BindHandles);
+              }
+              FreePool (PciHandles);
+            }
+            if (UsbHcHandles != NULL) {
+              FreePool (UsbHcHandles);
             }
           }
         }
