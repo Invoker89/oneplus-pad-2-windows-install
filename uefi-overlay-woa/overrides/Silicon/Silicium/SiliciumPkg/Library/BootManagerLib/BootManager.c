@@ -376,8 +376,16 @@ PlatformBootManagerAfterConsole ()
             W[0x8c / 4] = 1;
             if (CfgFnPtr != NULL) {
               CfgStatus = ((EFI_STATUS (*)(VOID *, UINT32, UINT32))CfgFnPtr)(Proto, 1, CoreArg);
+              DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: ConfigUsb(1,%d) -> %r\n", CoreArg, CfgStatus));
+              if (EFI_ERROR (CfgStatus)) {
+                CfgStatus = ((EFI_STATUS (*)(VOID *, UINT32, UINT32))CfgFnPtr)(Proto, 1, 0);
+                DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: ConfigUsb(1,0) -> %r\n", CfgStatus));
+                if (!EFI_ERROR (CfgStatus)) {
+                  W[0x88 / 4] = 0;
+                  DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: set w[0x88]=0 for Xhci Start\n"));
+                }
+              }
             }
-            DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: manual ConfigUsb(host=1, core=%d) -> %r\n", CoreArg, CfgStatus));
           }
         }
         EFI_STATUS Cs = gBS->ConnectController (UsbCfgHandles[Ui], NULL, NULL, TRUE);
