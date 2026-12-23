@@ -210,12 +210,14 @@ PlatformBootManagerBeforeConsole ()
 {
   DEBUG ((DEBUG_ERROR, "CAIHONG_BDS: BeforeConsole enter\n"));
   CaihongFlushLog ();
+  CaihongWriteMarker (L"\\woa-stage.txt", L"STAGE 1: BeforeConsole entry\r\n");
 
-  // Freeze here for 20 s in DEBUG builds so the on-screen log can be photographed
+  // TEMP debug: shortened stall (was 20 s)
   if (gST != NULL && gST->ConOut != NULL) {
     gST->ConOut->OutputString (gST->ConOut, L"\r\nCAIHONG BDS REACHED - pausing 20s for photo...\r\n");
   }
-  gBS->Stall (20000000);
+  gBS->Stall (2000000);
+  CaihongWriteMarker (L"\\woa-stage.txt", L"STAGE 2: after stall\r\n");
 
   //
   // Bring up the caihong UFS host controller here, at BDS stage, exactly like
@@ -242,6 +244,7 @@ PlatformBootManagerBeforeConsole ()
       UnicodeSPrint (Msg, sizeof (Msg), L"CAIHONG UFS probe: %r handle=%p\r\n", UfsStatus, UfsHandle);
       CaihongPrint (Msg);
       CaihongWriteMarker (L"\\woa-ufs.txt", Msg);
+      CaihongWriteMarker (L"\\woa-stage.txt", L"STAGE 3: after UFS probe marker\r\n");
     }
   }
 
@@ -259,8 +262,10 @@ PlatformBootManagerBeforeConsole ()
   EfiBootManagerUpdateConsoleVariable (ConOut, (EFI_DEVICE_PATH_PROTOCOL *)&DisplayDevicePath, NULL);
   EfiBootManagerUpdateConsoleVariable (ErrOut, (EFI_DEVICE_PATH_PROTOCOL *)&DisplayDevicePath, NULL);
 
+  CaihongWriteMarker (L"\\woa-stage.txt", L"STAGE 4: before DeviceBeforeConsole\r\n");
   // Execute Secondary Before Console
   DeviceBootManagerBeforeConsole (NULL, NULL);
+  CaihongWriteMarker (L"\\woa-stage.txt", L"STAGE 5: after DeviceBeforeConsole\r\n");
 }
 
 VOID
@@ -311,6 +316,7 @@ PlatformBootManagerAfterConsole ()
   (VOID)Status;
 
   DEBUG ((DEBUG_ERROR, "CAIHONG_BDS: AfterConsole enter\n"));
+  CaihongWriteMarker (L"\\woa-stage.txt", L"STAGE 6: AfterConsole enter\r\n");
   Print (L"CAIHONG UFS: st=%r gdsc=%x ahb=%x hce=%x hcs=%x\n", mCaihongUfsStatus, mCaihongUfsGdsc, mCaihongUfsAhb, mCaihongUfsHce, mCaihongUfsHcs);
   {
     EFI_HANDLE  *H = NULL;
@@ -344,9 +350,11 @@ PlatformBootManagerAfterConsole ()
   }
 
   CaihongFlushLog ();
+  CaihongWriteMarker (L"\\woa-stage.txt", L"STAGE 7: before DeviceAfterConsole\r\n");
 
   // Execute Secondary After Console
   DeviceBootManagerAfterConsole ();
+  CaihongWriteMarker (L"\\woa-stage.txt", L"STAGE 8: after DeviceAfterConsole\r\n");
 }
 
 VOID
@@ -424,6 +432,7 @@ VOID
 EFIAPI
 PlatformBootManagerUnableToBoot ()
 {
+  CaihongWriteMarker (L"\\woa-stage.txt", L"STAGE 9: UnableToBoot entry\r\n");
   // Execute Secondary Unable To Boot
   DeviceBootManagerUnableToBoot ();
 
