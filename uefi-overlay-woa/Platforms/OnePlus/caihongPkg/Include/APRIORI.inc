@@ -87,6 +87,8 @@ APRIORI DXE {
   INF Binaries/giulia/QcomPkg/Drivers/QcomChargerDxe/QcomChargerDxeLA.inf
   INF Binaries/giulia/QcomPkg/Drivers/ChargerExDxe/ChargerExDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/UsbfnDwc3Dxe/UsbfnDwc3Dxe.inf
+  INF Binaries/giulia/QcomPkg/Drivers/UsbDeviceDxe/UsbDeviceDxe.inf
+  INF Binaries/giulia/QcomPkg/Drivers/UsbConfigDxe/UsbConfigDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/XhciPciEmulationDxe/XhciPciEmulationDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/XhciDxe/XhciDxe.inf
 
@@ -95,8 +97,6 @@ APRIORI DXE {
   INF MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
 
   INF Binaries/giulia/QcomPkg/Drivers/UsbMsdDxe/UsbMsdDxe.inf
-  INF Binaries/giulia/QcomPkg/Drivers/UsbDeviceDxe/UsbDeviceDxe.inf
-  INF Binaries/giulia/QcomPkg/Drivers/UsbConfigDxe/UsbConfigDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/ButtonsDxe/ButtonsDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/TsensDxe/TsensDxe.inf
 
