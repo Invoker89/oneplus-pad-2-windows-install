@@ -104,7 +104,6 @@
   INF Binaries/giulia/QcomPkg/Drivers/UsbMsdDxe/UsbMsdDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/UsbDeviceDxe/UsbDeviceDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/UsbConfigDxe/UsbConfigDxe.inf
-  INF Binaries/giulia/QcomPkg/Drivers/UsbInitDxe/UsbInitDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/UCDxe/UCDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/RNGDxe/RngDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/PILDxe/PILDxe.inf
@@ -112,5 +111,6 @@
 
   # Debug log to file (ESP /woa-log.txt)
   INF caihongPkg/Drivers/LogToFileDxe/LogToFileDxe.inf
+
 
 
