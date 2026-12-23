@@ -106,6 +106,74 @@ CaihongWriteMarker (
   }
 }
 
+//
+// Synchronously flush the frame-buffer debug log buffer to \woa-log.txt on
+// every SimpleFileSystem volume (internal ESP debug build + external SSD).
+// Called at BDS entry (no timer, no TPL_CALLBACK re-entrancy).
+//
+#define CAIHONG_LOG_BUFFER_BASE  0xA7605000ULL
+#define CAIHONG_LOG_BUFFER_SIZE  0x8000ULL
+#define CAIHONG_LOG_BUFFER_DATA  (CAIHONG_LOG_BUFFER_BASE + 16)
+#define CAIHONG_LOG_MAGIC        0x474F4C4246ULL
+
+STATIC
+VOID
+CaihongFlushLog (
+  VOID
+  )
+{
+  volatile UINT64                  *Magic   = (volatile UINT64 *)(UINTN)CAIHONG_LOG_BUFFER_BASE;
+  volatile UINT64                  *LengthP = (volatile UINT64 *)(UINTN)(CAIHONG_LOG_BUFFER_BASE + 8);
+  UINTN                            Length;
+  UINT8                            *Buffer;
+  EFI_STATUS                       Status;
+  EFI_HANDLE                       *Handles = NULL;
+  UINTN                            HandleCount = 0;
+  UINTN                            Index;
+  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL  *Fs;
+  EFI_FILE_PROTOCOL                *Root;
+  EFI_FILE_PROTOCOL                *File;
+
+  if (*Magic != CAIHONG_LOG_MAGIC) {
+    return;
+  }
+  Length = (UINTN)*LengthP;
+  if (Length == 0) {
+    return;
+  }
+  if (Length > (CAIHONG_LOG_BUFFER_SIZE - 16)) {
+    Length = (UINTN)(CAIHONG_LOG_BUFFER_SIZE - 16);
+  }
+  Buffer = (UINT8 *)(UINTN)CAIHONG_LOG_BUFFER_DATA;
+
+  Status = gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL, &HandleCount, &Handles);
+  if (EFI_ERROR (Status)) {
+    return;
+  }
+  for (Index = 0; Index < HandleCount; Index++) {
+    Fs = NULL;
+    if (EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs)) || (Fs == NULL)) {
+      continue;
+    }
+    Root = NULL;
+    if (EFI_ERROR (Fs->OpenVolume (Fs, &Root)) || (Root == NULL)) {
+      continue;
+    }
+    File = NULL;
+    if (!EFI_ERROR (Root->Open (Root, &File, L"\\woa-log.txt", EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE | EFI_FILE_MODE_CREATE, 0)) && (File != NULL)) {
+      UINTN WriteLen = Length;
+      File->SetPosition (File, 0);
+      File->Write (File, &WriteLen, Buffer);
+      File->Flush (File);
+      File->Close (File);
+    }
+    Root->Close (Root);
+  }
+  if (Handles != NULL) {
+    FreePool (Handles);
+  }
+}
+
 STATIC EFI_STATUS  mCaihongUfsStatus = EFI_NOT_STARTED;
 STATIC UINT32      mCaihongUfsGdsc   = 0;
 STATIC UINT32      mCaihongUfsAhb    = 0;
@@ -141,6 +209,7 @@ EFIAPI
 PlatformBootManagerBeforeConsole ()
 {
   DEBUG ((DEBUG_ERROR, "CAIHONG_BDS: BeforeConsole enter\n"));
+  CaihongFlushLog ();
 
   // Freeze here for 20 s in DEBUG builds so the on-screen log can be photographed
   if (gST != NULL && gST->ConOut != NULL) {
@@ -274,6 +343,8 @@ PlatformBootManagerAfterConsole ()
     YPos = ScreenHeight * 48 / 50;
   }
 
+  CaihongFlushLog ();
+
   // Execute Secondary After Console
   DeviceBootManagerAfterConsole ();
 }
@@ -360,6 +431,7 @@ PlatformBootManagerUnableToBoot ()
   CaihongWriteMarker (L"\\woa-unable.txt", L"CAIHONG BDS reached UnableToBoot\r\n");
   Print (L"CAIHONG UFS(final): st=%r gdsc=%x ahb=%x hce=%x hcs=%x\n", mCaihongUfsStatus, mCaihongUfsGdsc, mCaihongUfsAhb, mCaihongUfsHce, mCaihongUfsHcs);
   Print (L"No Operating System Found! Please make sure that an OS is Installed.\n");
+  CaihongFlushLog ();
 
   // Wait 30s
   gBS->Stall (30000000);
