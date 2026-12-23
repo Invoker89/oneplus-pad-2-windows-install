@@ -188,7 +188,8 @@ LogToFileDxeInitialize (
          NULL,
          &TimerEvent
          );
-  // TEMP: do NOT do disk I/O from a TPL_CALLBACK timer (re-enters FAT/UFS at high TPL`n  // and randomly hangs later drivers). Flush only at init, ReadyToBoot/ExitBootServices.`n  // gBS->SetTimer (TimerEvent, TimerPeriodic, 200 * 1000 * 10);
+  // TEMP debug: periodic flush to locate DXE/BDS hang
+  gBS->SetTimer (TimerEvent, TimerPeriodic, 200 * 1000 * 10);
 
   // TEMP debug: give storage time to enumerate, then flush before later drivers
   // (ClockDxe etc) can crash the system.
