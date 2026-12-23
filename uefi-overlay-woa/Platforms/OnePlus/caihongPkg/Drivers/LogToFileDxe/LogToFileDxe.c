@@ -16,11 +16,13 @@
 #include <Library/UefiDriverEntryPoint.h>
 #include <Library/DebugLib.h>
 #include <Library/BaseMemoryLib.h>
+#include <Library/BaseLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/UefiLib.h>
 
 #include <Protocol/SimpleFileSystem.h>
 #include <Guid/EventGroup.h>
+#include <Guid/FileSystemInfo.h>
 
 #define LOG_BUFFER_BASE  0xA7605000ULL
 #define LOG_BUFFER_SIZE  0x8000ULL
@@ -29,6 +31,36 @@
 
 STATIC CHAR16  mLogPath[] = L"\\woa-log.txt";
 STATIC BOOLEAN mAnnounced = FALSE;
+
+STATIC
+BOOLEAN
+IsAllowedLogVolume (
+  IN EFI_FILE_PROTOCOL  *Root
+  )
+{
+  EFI_STATUS             St;
+  UINTN                  Size = 0;
+  EFI_FILE_SYSTEM_INFO   *Info;
+  BOOLEAN                Ok = FALSE;
+
+  St = Root->GetInfo (Root, &gEfiFileSystemInfoGuid, &Size, NULL);
+  if ((St != EFI_BUFFER_TOO_SMALL) || (Size == 0)) {
+    return FALSE;
+  }
+  Info = AllocatePool (Size);
+  if (Info == NULL) {
+    return FALSE;
+  }
+  St = Root->GetInfo (Root, &gEfiFileSystemInfoGuid, &Size, Info);
+  if (!EFI_ERROR (St)) {
+    // ONLY the internal caihong ESP and the external SSD ESP may be written.
+    // NEVER modem/bluetooth/mdtp/logfs (they share the same SimpleFS stack).
+    Ok = (StrCmp (Info->VolumeLabel, L"PAD2ESP") == 0) ||
+         (StrCmp (Info->VolumeLabel, L"ESP") == 0);
+  }
+  FreePool (Info);
+  return Ok;
+}
 
 STATIC
 EFI_STATUS
@@ -79,6 +111,10 @@ FlushLogToFile (
       continue;
     }
     if (EFI_ERROR (Fs->OpenVolume (Fs, &Root)) || (Root == NULL)) {
+      continue;
+    }
+    if (!IsAllowedLogVolume (Root)) {
+      Root->Close (Root);
       continue;
     }
 

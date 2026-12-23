@@ -18,6 +18,7 @@
 #include <Library/BootGraphicsLib.h>
 #include <Library/BootGraphics.h>
 #include <Library/PrintLib.h>
+#include <Guid/FileSystemInfo.h>
 
 #include <Configuration/BootDevices.h>
 
@@ -63,6 +64,34 @@ Pad2Stop (
 // RELEASE builds where DEBUG output is compiled out).  Tries every volume.
 //
 STATIC
+BOOLEAN
+CaihongIsAllowedLogVolume (
+  IN EFI_FILE_PROTOCOL  *Root
+  )
+{
+  EFI_STATUS             St;
+  UINTN                  Size = 0;
+  EFI_FILE_SYSTEM_INFO   *Info;
+  BOOLEAN                Ok = FALSE;
+
+  St = Root->GetInfo (Root, &gEfiFileSystemInfoGuid, &Size, NULL);
+  if ((St != EFI_BUFFER_TOO_SMALL) || (Size == 0)) {
+    return FALSE;
+  }
+  Info = AllocatePool (Size);
+  if (Info == NULL) {
+    return FALSE;
+  }
+  St = Root->GetInfo (Root, &gEfiFileSystemInfoGuid, &Size, Info);
+  if (!EFI_ERROR (St)) {
+    Ok = (StrCmp (Info->VolumeLabel, L"PAD2ESP") == 0) ||
+         (StrCmp (Info->VolumeLabel, L"ESP") == 0);
+  }
+  FreePool (Info);
+  return Ok;
+}
+
+STATIC
 VOID
 CaihongWriteMarker (
   IN CHAR16  *Name,
@@ -89,6 +118,10 @@ CaihongWriteMarker (
     }
     Root = NULL;
     if (EFI_ERROR (Fs->OpenVolume (Fs, &Root)) || (Root == NULL)) {
+      continue;
+    }
+    if (!CaihongIsAllowedLogVolume (Root)) {
+      Root->Close (Root);
       continue;
     }
     File = NULL;
@@ -157,6 +190,10 @@ CaihongFlushLog (
     }
     Root = NULL;
     if (EFI_ERROR (Fs->OpenVolume (Fs, &Root)) || (Root == NULL)) {
+      continue;
+    }
+    if (!CaihongIsAllowedLogVolume (Root)) {
+      Root->Close (Root);
       continue;
     }
     File = NULL;

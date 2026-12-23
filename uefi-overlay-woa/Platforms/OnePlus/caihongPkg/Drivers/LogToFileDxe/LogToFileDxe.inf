@@ -17,6 +17,7 @@
 [LibraryClasses]
   DebugLib
   BaseMemoryLib
+  BaseLib
   UefiBootServicesTableLib
   UefiDriverEntryPoint
   UefiLib
@@ -26,6 +27,7 @@
 
 [Guids]
   gEfiFileInfoGuid
+  gEfiFileSystemInfoGuid
   gEfiEventExitBootServicesGuid
 
 [Depex]

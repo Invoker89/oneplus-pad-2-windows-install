@@ -47,6 +47,7 @@
 
 [Guids]
   gEfiEndOfDxeEventGroupGuid
+  gEfiFileSystemInfoGuid
 
 [Protocols]
   gKeypadDeviceProtocolGuid
