@@ -369,7 +369,16 @@ PlatformBootManagerAfterConsole ()
             Proto, W[0x80 / 4], W[0x84 / 4], W[0x88 / 4], W[0x8c / 4], W[0x90 / 4], W[0x94 / 4], W[0x98 / 4], W[0x9c / 4]));
           // TEMP experiment: XhciPciEmulation Supported() requires field +0x8c == 1
           DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: forcing w[0x8c] from %08x to 00000001\n", W[0x8c / 4]));
-          W[0x8c / 4] = 1;
+          {
+            UINT32     CoreArg = W[0x88 / 4];
+            VOID       *CfgFnPtr = *(VOID **)((UINT8 *)Proto + 0x10);
+            EFI_STATUS CfgStatus = EFI_NOT_READY;
+            W[0x8c / 4] = 1;
+            if (CfgFnPtr != NULL) {
+              CfgStatus = ((EFI_STATUS (*)(VOID *, UINT32, UINT32))CfgFnPtr)(Proto, 1, CoreArg);
+            }
+            DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: manual ConfigUsb(host=1, core=%d) -> %r\n", CoreArg, CfgStatus));
+          }
         }
         EFI_STATUS Cs = gBS->ConnectController (UsbCfgHandles[Ui], NULL, NULL, TRUE);
         DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: connect[%d]=%r\n", (UINT32)Ui, Cs));
