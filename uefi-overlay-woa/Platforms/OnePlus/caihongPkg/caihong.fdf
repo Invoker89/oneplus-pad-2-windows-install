@@ -48,11 +48,11 @@ READ_LOCK_STATUS   = TRUE
   !include Include/RAW.inc
 
   # RAM Manager
-  INF SiliciumPkg/Drivers/RamManagerDxe/RamManagerDxe.inf
+  # TEMP debug: INF SiliciumPkg/Drivers/RamManagerDxe/RamManagerDxe.inf
 
   # SmBios
-  INF MdeModulePkg/Universal/SmbiosDxe/SmbiosDxe.inf
-  INF SiliciumPkg/Drivers/SmBiosTableDxe/SmBiosTableDxe.inf
+  # TEMP debug: INF MdeModulePkg/Universal/SmbiosDxe/SmbiosDxe.inf
+  # TEMP debug: INF SiliciumPkg/Drivers/SmBiosTableDxe/SmBiosTableDxe.inf
 
   # ACPI (initial bring-up: giulia embedded tables via AcpiTablesDxe)
   INF MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf
@@ -62,10 +62,10 @@ READ_LOCK_STATUS   = TRUE
   INF QcomPkg/Drivers/IortDtDxe/IortDtDxe.inf
 
   # Device Tree (installs gFdtTableGuid from the SEC FDT HOB)
-  INF caihongPkg/Drivers/FdtDxe/FdtDxe.inf
+  # TEMP debug: INF caihongPkg/Drivers/FdtDxe/FdtDxe.inf
 
   # PSCI diagnostics
-  INF caihongPkg/Drivers/PsciDiagDxe/PsciDiagDxe.inf
+  # TEMP debug: INF caihongPkg/Drivers/PsciDiagDxe/PsciDiagDxe.inf
 
   !include QcomPkg/Extra.fdf.inc
 

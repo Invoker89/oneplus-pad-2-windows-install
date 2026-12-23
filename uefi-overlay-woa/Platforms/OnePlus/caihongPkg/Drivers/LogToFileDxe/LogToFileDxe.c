@@ -189,7 +189,7 @@ LogToFileDxeInitialize (
          &TimerEvent
          );
   // TEMP debug: periodic flush to locate DXE/BDS hang
-  gBS->SetTimer (TimerEvent, TimerPeriodic, 200 * 1000 * 10);
+  // TEMP: timer disabled (TPL_CALLBACK disk I/O causes random hangs); rely on markers/ReadyToBoot
 
   // TEMP debug: give storage time to enumerate, then flush before later drivers
   // (ClockDxe etc) can crash the system.
