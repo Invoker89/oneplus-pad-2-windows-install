@@ -431,6 +431,41 @@ PlatformBootManagerAfterConsole ()
               }
               FreePool (UsbHcHandles);
             }
+            if (!EFI_ERROR (HcSt) && (UsbHcHandles != NULL) && (UsbHcCount > 0)) {
+              EFI_USB2_HC_PROTOCOL  *Hc = NULL;
+              if (!EFI_ERROR (gBS->HandleProtocol (UsbHcHandles[0], &gEfiUsb2HcProtocolGuid, (VOID **)&Hc)) && (Hc != NULL)) {
+                UINT8            MaxSpeed = 0;
+                UINT8            Ports = 0;
+                UINT8            Is64 = 0;
+                EFI_USB_HC_STATE State = 0;
+                EFI_STATUS       S1 = Hc->GetCapability (Hc, &MaxSpeed, &Ports, &Is64);
+                EFI_STATUS       S2 = Hc->GetState (Hc, &State);
+                DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: HC cap=%r max=%d ports=%d 64=%d getstate=%r state=%d\n", S1, MaxSpeed, Ports, Is64, S2, State));
+                {
+                  EFI_STATUS S3 = Hc->SetState (Hc, EfiUsbHcStateOperational);
+                  DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: HC SetState(Operational)=%r\n", S3));
+                  if (!EFI_ERROR (S3)) {
+                    EFI_STATUS S4 = Hc->GetState (Hc, &State);
+                    DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: HC getstate2=%r state=%d\n", S4, State));
+                  }
+                }
+              }
+              {
+                EFI_PCI_IO_PROTOCOL  *Pi = NULL;
+                UINT32               Bar0 = 0;
+                UINT32               PciReg = 0;
+                if (!EFI_ERROR (gBS->HandleProtocol (UsbHcHandles[0], &gEfiPciIoProtocolGuid, (VOID **)&Pi)) && (Pi != NULL)) {
+                  EFI_STATUS S = Pi->Pci.Read (Pi, EfiPciIoWidthUint32, 0x10, 1, &Bar0);
+                  EFI_STATUS S2 = Pi->Mem.Read (Pi, EfiPciIoWidthUint32, 0, 0x20, 1, &PciReg);
+                  UINT32     CmdBefore = MmioRead32 (0x0A600020U);
+                  UINT32     StsBefore = MmioRead32 (0x0A600024U);
+                  DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: pciio BAR0=%08x (rd=%r) mem[0x20]=%08x (rd=%r) before cmd=%08x sts=%08x\n", Bar0, S, PciReg, S2, CmdBefore, StsBefore));
+                  MmioWrite32 (0x0A600020U, CmdBefore | 1U);
+                  gBS->Stall (200000);
+                  DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: direct cmd|RUN -> cmd=%08x sts=%08x dctl=%08x gctl=%08x\n", MmioRead32 (0x0A600020U), MmioRead32 (0x0A600024U), MmioRead32 (0x0A60C704U), MmioRead32 (0x0A60C110U)));
+                }
+              }
+            }
             if (!EFI_ERROR (PciSt) && (PciHandles != NULL)) {
               EFI_HANDLE  *BindHandles = NULL;
               UINTN       BindCount = 0;
