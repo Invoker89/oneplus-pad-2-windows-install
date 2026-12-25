@@ -505,8 +505,9 @@ PlatformBootManagerAfterConsole ()
                           }
                           {
                             UINT64  CfgPtr = *(UINT64 *)((UINT8 *)PwrProto + (0x8428 - 0x80e8));
-                            UINT8  *Cfg = (UINT8 *)(UINTN)CfgPtr;
+                            UINT8  *Cfg = ((CfgPtr > 0x40000000ULL) && (CfgPtr < 0x100000000ULL)) ? (UINT8 *)(UINTN)CfgPtr : NULL;
                             UINT32  Cnt = (Cfg != NULL) ? Cfg[0] : 0xFFFFFFFFU;
+                            DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: PwrCfg raw=%08x:%08x usable=%d\n", (UINT32)(CfgPtr >> 32), (UINT32)CfgPtr, Cfg != NULL));
                             DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: PwrCfg ptr=%p count=%u w[0..7]=%08x %08x %08x %08x %08x %08x %08x %08x\n",
                               Cfg, Cnt,
                               Cfg != NULL ? ((UINT32 *)Cfg)[0] : 0, Cfg != NULL ? ((UINT32 *)Cfg)[1] : 0,
