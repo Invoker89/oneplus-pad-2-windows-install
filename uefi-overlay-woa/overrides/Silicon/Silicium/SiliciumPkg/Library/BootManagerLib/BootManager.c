@@ -429,7 +429,6 @@ PlatformBootManagerAfterConsole ()
                   }
                 }
               }
-              FreePool (UsbHcHandles);
             }
             if (!EFI_ERROR (HcSt) && (UsbHcHandles != NULL) && (UsbHcCount > 0)) {
               EFI_USB2_HC_PROTOCOL  *Hc = NULL;
@@ -465,6 +464,9 @@ PlatformBootManagerAfterConsole ()
                   DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: direct cmd|RUN -> cmd=%08x sts=%08x dctl=%08x gctl=%08x\n", MmioRead32 (0x0A600020U), MmioRead32 (0x0A600024U), MmioRead32 (0x0A60C704U), MmioRead32 (0x0A60C110U)));
                 }
               }
+            }
+            if (UsbHcHandles != NULL) {
+              FreePool (UsbHcHandles);
             }
             if (!EFI_ERROR (PciSt) && (PciHandles != NULL)) {
               EFI_HANDLE  *BindHandles = NULL;
