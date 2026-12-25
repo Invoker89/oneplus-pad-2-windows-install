@@ -447,6 +447,23 @@ PlatformBootManagerAfterConsole ()
                   if (!EFI_ERROR (S3)) {
                     EFI_STATUS S4 = Hc->GetState (Hc, &State);
                     DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: HC getstate2=%r state=%d\n", S4, State));
+                    {
+                      EFI_GUID    VbGuid = { 0xe722b03f, 0xb250, 0x42ce, { 0x8e, 0xbd, 0x5b, 0xd5, 0x18, 0x12, 0xd0, 0x37 } };
+                      EFI_HANDLE  *VbHandles = NULL;
+                      UINTN       VbCount = 0;
+                      if (!EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &VbGuid, NULL, &VbCount, &VbHandles)) && (VbHandles != NULL) && (VbCount > 0)) {
+                        VOID  *VbProto = NULL;
+                        if (!EFI_ERROR (gBS->HandleProtocol (VbHandles[0], &VbGuid, &VbProto)) && (VbProto != NULL)) {
+                          VOID        *VbFn = *(VOID **)((UINT8 *)VbProto + 0xa0);
+                          EFI_STATUS  VbSt = EFI_NOT_READY;
+                          if (VbFn != NULL) {
+                            VbSt = ((EFI_STATUS (*)(VOID *, UINT32))VbFn)(VbProto, 0);
+                          }
+                          DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: EnableVbus(core=0) fn=%p -> %r\n", VbFn, VbSt));
+                        }
+                        FreePool (VbHandles);
+                      }
+                    }
                     gBS->Stall (1000000);
                     for (UINT8 Pi = 0; Pi < Ports && Pi < 4; Pi++) {
                       EFI_USB_PORT_STATUS Pst;
