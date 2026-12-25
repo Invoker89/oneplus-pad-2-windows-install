@@ -418,6 +418,19 @@ PlatformBootManagerAfterConsole ()
             EFI_STATUS  PciSt = gBS->LocateHandleBuffer (ByProtocol, &gEfiPciIoProtocolGuid, NULL, &PciCount, &PciHandles);
             EFI_STATUS  HcSt = gBS->LocateHandleBuffer (ByProtocol, &gEfiUsb2HcProtocolGuid, NULL, &UsbHcCount, &UsbHcHandles);
             DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: pciio=%r n=%d usb2hc=%r n=%d\n", PciSt, (UINT32)PciCount, HcSt, (UINT32)UsbHcCount));
+            if (UsbHcHandles != NULL) {
+              for (UINTN Ui = 0; Ui < UsbHcCount; Ui++) {
+                EFI_DEVICE_PATH_PROTOCOL  *Dp = NULL;
+                if (!EFI_ERROR (gBS->HandleProtocol (UsbHcHandles[Ui], &gEfiDevicePathProtocolGuid, (VOID **)&Dp)) && (Dp != NULL)) {
+                  CHAR16  *DpTxt = ConvertDevicePathToText (Dp, TRUE, FALSE);
+                  DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: usb2hc[%d] handle=%p path=%s\n", (UINT32)Ui, UsbHcHandles[Ui], DpTxt != NULL ? DpTxt : L"<null>"));
+                  if (DpTxt != NULL) {
+                    FreePool (DpTxt);
+                  }
+                }
+              }
+              FreePool (UsbHcHandles);
+            }
             if (!EFI_ERROR (PciSt) && (PciHandles != NULL)) {
               EFI_HANDLE  *BindHandles = NULL;
               UINTN       BindCount = 0;
@@ -425,32 +438,28 @@ PlatformBootManagerAfterConsole ()
                 for (UINTN Bi = 0; Bi < BindCount; Bi++) {
                   EFI_DRIVER_BINDING_PROTOCOL  *Db = NULL;
                   EFI_LOADED_IMAGE_PROTOCOL    *Li = NULL;
+                  CHAR16                       *Path = NULL;
                   if (EFI_ERROR (gBS->HandleProtocol (BindHandles[Bi], &gEfiDriverBindingProtocolGuid, (VOID **)&Db)) || (Db == NULL)) {
                     continue;
                   }
-                  if (EFI_ERROR (gBS->HandleProtocol (Db->ImageHandle, &gEfiLoadedImageProtocolGuid, (VOID **)&Li)) || (Li == NULL) || (Li->FilePath == NULL)) {
-                    continue;
+                  if (!EFI_ERROR (gBS->HandleProtocol (Db->ImageHandle, &gEfiLoadedImageProtocolGuid, (VOID **)&Li)) && (Li != NULL) && (Li->FilePath != NULL)) {
+                    Path = ConvertDevicePathToText (Li->FilePath, TRUE, FALSE);
                   }
-                  {
-                    CHAR16  *Path = ConvertDevicePathToText (Li->FilePath, TRUE, FALSE);
-                    if ((Path != NULL) && (StrStr (Path, L"XhciDxe") != NULL)) {
-                      DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: found XhciDxe binding %p\n", Db));
-                      for (UINTN Pi = 0; Pi < PciCount; Pi++) {
-                        EFI_STATUS Ds = Db->Start (Db, PciHandles[Pi], NULL);
-                        DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: XhciDxe.Start(pci[%d])=%r\n", (UINT32)Pi, Ds));
-                      }
+                  DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: bind[%d] drv=%p img=%p ver=%u path=%s\n", (UINT32)Bi, Db, Li != NULL ? Li->ImageBase : NULL, (UINT32)Db->Version, Path != NULL ? Path : L"<null>"));
+                  if ((Path != NULL) && ((StrStr (Path, L"hci") != NULL) || (StrStr (Path, L"HCI") != NULL))) {
+                    DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: found xHCI binding %p path=%s\n", Db, Path));
+                    for (UINTN Pi = 0; Pi < PciCount; Pi++) {
+                      EFI_STATUS Ds = Db->Start (Db, PciHandles[Pi], NULL);
+                      DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: xHCI.Start(pci[%d])=%r\n", (UINT32)Pi, Ds));
                     }
-                    if (Path != NULL) {
-                      FreePool (Path);
-                    }
+                  }
+                  if (Path != NULL) {
+                    FreePool (Path);
                   }
                 }
                 FreePool (BindHandles);
               }
               FreePool (PciHandles);
-            }
-            if (UsbHcHandles != NULL) {
-              FreePool (UsbHcHandles);
             }
           }
         }
