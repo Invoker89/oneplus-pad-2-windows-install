@@ -503,42 +503,6 @@ PlatformBootManagerAfterConsole ()
                             if (SokFn != NULL) SokSt2 = ((EFI_STATUS (*)(UINT32, UINT32 *))SokFn)(0, &Sok2);
                             DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: UsbPwrCtrl SetSrcMax(1500)=%r SetVbusEn(1)=%r proto=%p post vd=%r/%08x sok=%r/%08x\n", CurSt, VbSt2, PwrProto, VdSt2, Vd2, SokSt2, Sok2));
                           }
-                          {
-                            UINT64  CfgPtr = *(UINT64 *)((UINT8 *)PwrProto + (0x8428 - 0x80e8));
-                            UINT8  *Cfg = ((CfgPtr > 0x40000000ULL) && (CfgPtr < 0x100000000ULL)) ? (UINT8 *)(UINTN)CfgPtr : NULL;
-                            UINT32  Cnt = (Cfg != NULL) ? Cfg[0] : 0xFFFFFFFFU;
-                            DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: PwrCfg raw=%08x:%08x usable=%d\n", (UINT32)(CfgPtr >> 32), (UINT32)CfgPtr, Cfg != NULL));
-                            DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: PwrCfg ptr=%p count=%u w[0..7]=%08x %08x %08x %08x %08x %08x %08x %08x\n",
-                              Cfg, Cnt,
-                              Cfg != NULL ? ((UINT32 *)Cfg)[0] : 0, Cfg != NULL ? ((UINT32 *)Cfg)[1] : 0,
-                              Cfg != NULL ? ((UINT32 *)Cfg)[2] : 0, Cfg != NULL ? ((UINT32 *)Cfg)[3] : 0,
-                              Cfg != NULL ? ((UINT32 *)Cfg)[4] : 0, Cfg != NULL ? ((UINT32 *)Cfg)[5] : 0,
-                              Cfg != NULL ? ((UINT32 *)Cfg)[6] : 0, Cfg != NULL ? ((UINT32 *)Cfg)[7] : 0));
-                            if (Cfg != NULL) {
-                              DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: PwrCfg p0 w[0x40..0x5c]=%08x %08x %08x %08x %08x %08x %08x %08x\n",
-                                ((UINT32 *)(Cfg + 0x40))[0], ((UINT32 *)(Cfg + 0x40))[1], ((UINT32 *)(Cfg + 0x40))[2], ((UINT32 *)(Cfg + 0x40))[3],
-                                ((UINT32 *)(Cfg + 0x40))[4], ((UINT32 *)(Cfg + 0x40))[5], ((UINT32 *)(Cfg + 0x40))[6], ((UINT32 *)(Cfg + 0x40))[7]));
-                              DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: PwrCfg p0 w[0x60..0x7c]=%08x %08x %08x %08x %08x %08x %08x %08x\n",
-                                ((UINT32 *)(Cfg + 0x40))[8], ((UINT32 *)(Cfg + 0x40))[9], ((UINT32 *)(Cfg + 0x40))[10], ((UINT32 *)(Cfg + 0x40))[11],
-                                ((UINT32 *)(Cfg + 0x40))[12], ((UINT32 *)(Cfg + 0x40))[13], ((UINT32 *)(Cfg + 0x40))[14], ((UINT32 *)(Cfg + 0x40))[15]));
-                              DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: PwrCfg p0 w[0x80..0x9c]=%08x %08x %08x %08x %08x %08x %08x %08x\n",
-                                ((UINT32 *)(Cfg + 0x40))[16], ((UINT32 *)(Cfg + 0x40))[17], ((UINT32 *)(Cfg + 0x40))[18], ((UINT32 *)(Cfg + 0x40))[19],
-                                ((UINT32 *)(Cfg + 0x40))[20], ((UINT32 *)(Cfg + 0x40))[21], ((UINT32 *)(Cfg + 0x40))[22], ((UINT32 *)(Cfg + 0x40))[23]));
-                              DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: PwrCfg p0 w[0xa0..0xbc]=%08x %08x %08x %08x %08x %08x %08x %08x\n",
-                                ((UINT32 *)(Cfg + 0x40))[24], ((UINT32 *)(Cfg + 0x40))[25], ((UINT32 *)(Cfg + 0x40))[26], ((UINT32 *)(Cfg + 0x40))[27],
-                                ((UINT32 *)(Cfg + 0x40))[28], ((UINT32 *)(Cfg + 0x40))[29], ((UINT32 *)(Cfg + 0x40))[30], ((UINT32 *)(Cfg + 0x40))[31]));
-                            }
-                            if (Cnt > 4) { Cnt = 4; }
-                            for (UINT32 Pi = 0; Pi < Cnt; Pi++) {
-                              UINT32     VdT = 0xdeadbeef, TcpT = 0xdeadbeef;
-                              EFI_STATUS Svd = EFI_NOT_READY, Stc = EFI_NOT_READY, Scm = EFI_NOT_READY, Svb = EFI_NOT_READY;
-                              if (VdFn != NULL) Svd = ((EFI_STATUS (*)(UINT32, UINT32 *))VdFn)(Pi, &VdT);
-                              if (TcFn != NULL) Stc = ((EFI_STATUS (*)(UINT32, UINT32 *))TcFn)(Pi, &TcpT);
-                              if (CurFn != NULL) Scm = ((EFI_STATUS (*)(UINT32, UINT32))CurFn)(Pi, 1500);
-                              if (VbFn2 != NULL) Svb = ((EFI_STATUS (*)(UINT32, UINT32))VbFn2)(Pi, 1);
-                              DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: PwrPort[%u] vd=%r/%08x tc=%r/%08x cur=%r vbus=%r\n", Pi, Svd, VdT, Stc, TcpT, Scm, Svb));
-                            }
-                          }
                         }
                         FreePool (PwrHandles);
                       } else {
