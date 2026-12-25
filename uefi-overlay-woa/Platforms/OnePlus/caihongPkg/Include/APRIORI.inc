@@ -52,6 +52,7 @@ APRIORI DXE {
 
   INF Binaries/giulia/QcomPkg/Drivers/PmicDxe/PmicDxeLa.inf
 
+  INF Binaries/giulia/QcomPkg/Drivers/OcdtDxe/OplusProject.inf
 
   INF Binaries/giulia/QcomPkg/Drivers/SdccDxe/SdccDxe.inf
 
