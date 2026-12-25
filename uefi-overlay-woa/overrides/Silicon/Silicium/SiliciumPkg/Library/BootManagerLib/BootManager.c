@@ -23,6 +23,7 @@
 #include <Protocol/DriverBinding.h>
 #include <Protocol/PciIo.h>
 #include <Protocol/Usb2HostController.h>
+#include <Protocol/UsbIo.h>
 #include <Guid/FileSystemInfo.h>
 
 #include <Configuration/BootDevices.h>
@@ -446,6 +447,38 @@ PlatformBootManagerAfterConsole ()
                   if (!EFI_ERROR (S3)) {
                     EFI_STATUS S4 = Hc->GetState (Hc, &State);
                     DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: HC getstate2=%r state=%d\n", S4, State));
+                    gBS->Stall (1000000);
+                    for (UINT8 Pi = 0; Pi < Ports && Pi < 4; Pi++) {
+                      EFI_USB_PORT_STATUS Pst;
+                      EFI_STATUS          S5 = Hc->GetRootHubPortStatus (Hc, Pi, &Pst);
+                      DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: HC port[%d] st=%r status=%04x change=%04x raw=%08x\n", Pi, S5, Pst.PortStatus, Pst.PortChangeStatus, MmioRead32 (0x0A600420U + 0x10U * Pi)));
+                    }
+                    for (UINTN Pass = 0; Pass < 3; Pass++) {
+                      EFI_STATUS C = gBS->ConnectController (UsbHcHandles[0], NULL, NULL, TRUE);
+                      DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: HC connect-root pass %d -> %r\n", (UINT32)Pass, C));
+                      gBS->Stall (300000);
+                    }
+                    {
+                      EFI_HANDLE  *H = NULL;
+                      UINTN       N = 0;
+                      EFI_STATUS  U = gBS->LocateHandleBuffer (ByProtocol, &gEfiUsbIoProtocolGuid, NULL, &N, &H);
+                      DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: after connect UsbIo=%r n=%d\n", U, (UINT32)N));
+                      if (H != NULL) {
+                        FreePool (H);
+                      }
+                      H = NULL; N = 0;
+                      U = gBS->LocateHandleBuffer (ByProtocol, &gEfiBlockIoProtocolGuid, NULL, &N, &H);
+                      DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: after connect BlockIo=%r n=%d\n", U, (UINT32)N));
+                      if (H != NULL) {
+                        FreePool (H);
+                      }
+                      H = NULL; N = 0;
+                      U = gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL, &N, &H);
+                      DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: after connect SimpleFS=%r n=%d\n", U, (UINT32)N));
+                      if (H != NULL) {
+                        FreePool (H);
+                      }
+                    }
                   }
                 }
               }
@@ -647,6 +680,22 @@ PlatformBootManagerUnableToBoot ()
   DEBUG ((DEBUG_ERROR, "CAIHONG_BDS: UnableToBoot (no boot option succeeded)\n"));
   CaihongWriteMarker (L"\\woa-unable.txt", L"CAIHONG BDS reached UnableToBoot\r\n");
   Print (L"CAIHONG UFS(final): st=%r gdsc=%x ahb=%x hce=%x hcs=%x\n", mCaihongUfsStatus, mCaihongUfsGdsc, mCaihongUfsAhb, mCaihongUfsHce, mCaihongUfsHcs);
+  DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG(final): cmd=%08x sts=%08x p0=%08x p1=%08x\n", MmioRead32 (0x0A600020U), MmioRead32 (0x0A600024U), MmioRead32 (0x0A600420U), MmioRead32 (0x0A600430U)));
+  {
+    EFI_HANDLE  *H = NULL;
+    UINTN       N = 0;
+    EFI_STATUS  U = gBS->LocateHandleBuffer (ByProtocol, &gEfiUsbIoProtocolGuid, NULL, &N, &H);
+    DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG(final): UsbIo=%r n=%d\n", U, (UINT32)N));
+    if (H != NULL) { FreePool (H); }
+    H = NULL; N = 0;
+    U = gBS->LocateHandleBuffer (ByProtocol, &gEfiBlockIoProtocolGuid, NULL, &N, &H);
+    DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG(final): BlockIo=%r n=%d\n", U, (UINT32)N));
+    if (H != NULL) { FreePool (H); }
+    H = NULL; N = 0;
+    U = gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL, &N, &H);
+    DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG(final): SimpleFS=%r n=%d\n", U, (UINT32)N));
+    if (H != NULL) { FreePool (H); }
+  }
   Print (L"No Operating System Found! Please make sure that an OS is Installed.\n");
   CaihongFlushLog ();
 
