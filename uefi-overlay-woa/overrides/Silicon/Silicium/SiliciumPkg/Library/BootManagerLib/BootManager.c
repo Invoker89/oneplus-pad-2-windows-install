@@ -455,11 +455,17 @@ PlatformBootManagerAfterConsole ()
                         VOID  *VbProto = NULL;
                         if (!EFI_ERROR (gBS->HandleProtocol (VbHandles[0], &VbGuid, &VbProto)) && (VbProto != NULL)) {
                           VOID        *VbFn = *(VOID **)((UINT8 *)VbProto + 0xa0);
+                          VOID        *VbStateFn = *(VOID **)((UINT8 *)VbProto + 0x98);
                           EFI_STATUS  VbSt = EFI_NOT_READY;
+                          UINT32      VbState = 0xdeadbeef;
+                          EFI_STATUS  VbStateSt = EFI_NOT_READY;
                           if (VbFn != NULL) {
                             VbSt = ((EFI_STATUS (*)(VOID *, UINT32))VbFn)(VbProto, 0);
                           }
-                          DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: EnableVbus(core=0) fn=%p -> %r\n", VbFn, VbSt));
+                          if (VbStateFn != NULL) {
+                            VbStateSt = ((EFI_STATUS (*)(VOID *, UINT32, UINT32 *))VbStateFn)(VbProto, 0, &VbState);
+                          }
+                          DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: EnableVbus(core=0) fn=%p -> %r getvbus=%r/%08x\n", VbFn, VbSt, VbStateSt, VbState));
                         }
                         FreePool (VbHandles);
                       }
@@ -473,15 +479,30 @@ PlatformBootManagerAfterConsole ()
                         if (!EFI_ERROR (gBS->HandleProtocol (PwrHandles[0], &PwrGuid, &PwrProto)) && (PwrProto != NULL)) {
                           VOID        *CurFn = *(VOID **)((UINT8 *)PwrProto + 0x48);
                           VOID        *VbFn2 = *(VOID **)((UINT8 *)PwrProto + 0x50);
+                          VOID        *VdFn = *(VOID **)((UINT8 *)PwrProto + 0x10);
+                          VOID        *SokFn = *(VOID **)((UINT8 *)PwrProto + 0x18);
+                          VOID        *TcFn = *(VOID **)((UINT8 *)PwrProto + 0x30);
                           EFI_STATUS  CurSt = EFI_NOT_READY;
                           EFI_STATUS  VbSt2 = EFI_NOT_READY;
+                          UINT32      Vd1 = 0xdeadbeef, Vd2 = 0xdeadbeef, Sok1 = 0xdeadbeef, Sok2 = 0xdeadbeef, Tc = 0xdeadbeef;
+                          EFI_STATUS  VdSt1 = EFI_NOT_READY, SokSt1 = EFI_NOT_READY, TcSt = EFI_NOT_READY;
+                          if (VdFn != NULL) VdSt1 = ((EFI_STATUS (*)(UINT32, UINT32 *))VdFn)(0, &Vd1);
+                          if (SokFn != NULL) SokSt1 = ((EFI_STATUS (*)(UINT32, UINT32 *))SokFn)(0, &Sok1);
+                          if (TcFn != NULL) TcSt = ((EFI_STATUS (*)(UINT32, UINT32 *))TcFn)(0, &Tc);
+                          DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: Pwr pre vd=%r/%08x sok=%r/%08x tc=%r st=%08x\n", VdSt1, Vd1, SokSt1, Sok1, TcSt, Tc));
                           if (CurFn != NULL) {
                             CurSt = ((EFI_STATUS (*)(UINT32, UINT32))CurFn)(0, 1500);
                           }
                           if (VbFn2 != NULL) {
                             VbSt2 = ((EFI_STATUS (*)(UINT32, UINT32))VbFn2)(0, 1);
                           }
-                          DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: UsbPwrCtrl SetSrcMax(1500)=%r SetVbusEn(1)=%r proto=%p\n", CurSt, VbSt2, PwrProto));
+                          gBS->Stall (500000);
+                          {
+                            EFI_STATUS VdSt2 = EFI_NOT_READY, SokSt2 = EFI_NOT_READY;
+                            if (VdFn != NULL) VdSt2 = ((EFI_STATUS (*)(UINT32, UINT32 *))VdFn)(0, &Vd2);
+                            if (SokFn != NULL) SokSt2 = ((EFI_STATUS (*)(UINT32, UINT32 *))SokFn)(0, &Sok2);
+                            DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: UsbPwrCtrl SetSrcMax(1500)=%r SetVbusEn(1)=%r proto=%p post vd=%r/%08x sok=%r/%08x\n", CurSt, VbSt2, PwrProto, VdSt2, Vd2, SokSt2, Sok2));
+                          }
                         }
                         FreePool (PwrHandles);
                       } else {
