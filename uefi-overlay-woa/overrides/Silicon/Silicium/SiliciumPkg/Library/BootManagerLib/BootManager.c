@@ -464,6 +464,30 @@ PlatformBootManagerAfterConsole ()
                         FreePool (VbHandles);
                       }
                     }
+                    {
+                      EFI_GUID    PwrGuid = { 0xe07df17e, 0xe79e, 0x4150, { 0x93, 0x78, 0x50, 0x62, 0x3a, 0x14, 0x99, 0x4a } };
+                      EFI_HANDLE  *PwrHandles = NULL;
+                      UINTN       PwrCount = 0;
+                      if (!EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &PwrGuid, NULL, &PwrCount, &PwrHandles)) && (PwrHandles != NULL) && (PwrCount > 0)) {
+                        VOID  *PwrProto = NULL;
+                        if (!EFI_ERROR (gBS->HandleProtocol (PwrHandles[0], &PwrGuid, &PwrProto)) && (PwrProto != NULL)) {
+                          VOID        *CurFn = *(VOID **)((UINT8 *)PwrProto + 0x48);
+                          VOID        *VbFn2 = *(VOID **)((UINT8 *)PwrProto + 0x50);
+                          EFI_STATUS  CurSt = EFI_NOT_READY;
+                          EFI_STATUS  VbSt2 = EFI_NOT_READY;
+                          if (CurFn != NULL) {
+                            CurSt = ((EFI_STATUS (*)(UINT32, UINT32))CurFn)(0, 1500);
+                          }
+                          if (VbFn2 != NULL) {
+                            VbSt2 = ((EFI_STATUS (*)(UINT32, UINT32))VbFn2)(0, 1);
+                          }
+                          DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: UsbPwrCtrl SetSrcMax(1500)=%r SetVbusEn(1)=%r proto=%p\n", CurSt, VbSt2, PwrProto));
+                        }
+                        FreePool (PwrHandles);
+                      } else {
+                        DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: UsbPwrCtrl protocol not found\n"));
+                      }
+                    }
                     gBS->Stall (1000000);
                     for (UINT8 Pi = 0; Pi < Ports && Pi < 4; Pi++) {
                       EFI_USB_PORT_STATUS Pst;
