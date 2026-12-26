@@ -62,7 +62,7 @@ READ_LOCK_STATUS   = TRUE
   INF QcomPkg/Drivers/IortDtDxe/IortDtDxe.inf
 
   # Device Tree (installs gFdtTableGuid from the SEC FDT HOB)
-  # TEMP debug: INF caihongPkg/Drivers/FdtDxe/FdtDxe.inf
+  INF caihongPkg/Drivers/FdtDxe/FdtDxe.inf
 
   # PSCI diagnostics
   # TEMP debug: INF caihongPkg/Drivers/PsciDiagDxe/PsciDiagDxe.inf
