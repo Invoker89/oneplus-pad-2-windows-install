@@ -63,8 +63,6 @@ APRIORI DXE {
   INF Binaries/giulia/QcomPkg/Drivers/DDRInfoDxe/DDRInfoDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/PILProxyDxe/PILProxyDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/PILDxe/PILDxe.inf
-  INF caihongPkg/Drivers/PilPreloadDxe/PilPreloadDxe.inf
-  INF caihongPkg/Drivers/FdtDxe/FdtDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/GLinkDxe/GLinkDxe.inf
 
   INF MdeModulePkg/Universal/WatchdogTimerDxe/WatchdogTimer.inf

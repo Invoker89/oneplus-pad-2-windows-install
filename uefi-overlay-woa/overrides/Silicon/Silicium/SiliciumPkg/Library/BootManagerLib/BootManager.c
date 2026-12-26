@@ -433,6 +433,877 @@ PostGopSetup (OUT EFI_GRAPHICS_OUTPUT_PROTOCOL **GopProtocol)
   *GopProtocol = LocalGopProtocol;
 }
 
+//
+// TEMP bring-up: minimal glink-native + pmic_glink/UCSI over SMEM+IPCC,
+// ported from the RM9 MuChain reference for caihong (SM8650P).
+//
+#define CAIHONG_GLINK_IPCC_BASE     0x00406000ULL
+#define CAIHONG_GLINK_SMEM_BASE     0x81D00000ULL
+#define CAIHONG_GLINK_SMEM_SIZE     0x00200000ULL
+#define CAIHONG_GLINK_RING_MASK     0x3FFFU
+#define CAIHONG_GLINK_RING_SIZE     0x4000U
+#define CAIHONG_GLINK_CH_RTR        0
+#define CAIHONG_GLINK_CH_LOGS       1
+#define CAIHONG_GLINK_CH_COUNT      2
+#define CAIHONG_GLINK_MAX_RINT      16
+#define CAIHONG_GLINK_MSG_MAX       1024
+#define CAIHONG_GLINK_FEATURE_REUSE 0x00000001U
+#define CAIHONG_GLINK_OWNER_UCSI    0x800BU
+#define CAIHONG_GLINK_OWNER_ALT    0x800CU
+
+typedef struct {
+  CONST CHAR8  *Name;
+  UINT16       LocalCid;
+  UINT16       RemoteCid;
+  BOOLEAN      GotOpenAck;
+  BOOLEAN      GotOpen;
+  BOOLEAN      IntentsAdvertised;
+  UINT32       LocalIntentBase;
+  UINT32       LocalIntentCount;
+  UINT32       NextLocalIntent;
+  UINT32       RemoteCount;
+  struct {
+    UINT32       Size;
+    UINT32       Id;
+    BOOLEAN      InUse;
+  } Remote[CAIHONG_GLINK_MAX_RINT];
+  UINT8        Asm[CAIHONG_GLINK_MSG_MAX];
+  UINT32       AsmLen;
+  BOOLEAN      AsmOverflow;
+  UINT8        Msg[CAIHONG_GLINK_MSG_MAX];
+  UINT32       MsgLen;
+  UINT32       MsgSeq;
+} CAIHONG_GLINK_CHANNEL;
+
+STATIC volatile UINT32  *mCaihongGlinkD;
+STATIC volatile UINT8   *mCaihongGlinkTx;
+STATIC volatile UINT8   *mCaihongGlinkRx;
+STATIC UINT32            mCaihongGlinkRxPos;
+STATIC UINT32            mCaihongGlinkFeatures = CAIHONG_GLINK_FEATURE_REUSE;
+STATIC UINT32            mCaihongGlinkNegFeatures;
+STATIC BOOLEAN           mCaihongGlinkVersionAck;
+STATIC CAIHONG_GLINK_CHANNEL mCaihongGlinkCh[CAIHONG_GLINK_CH_COUNT];
+
+STATIC UINT8   mCaihongUcsiRx[64];
+STATIC UINT32  mCaihongUcsiRxLen;
+STATIC UINT32  mCaihongUcsiReadSeq;
+STATIC UINT32  mCaihongUcsiReadRet;
+STATIC UINT32  mCaihongUcsiWriteAckSeq;
+STATIC UINT32  mCaihongUcsiWriteRet;
+STATIC UINT32  mCaihongUcsiNotifySeq;
+STATIC UINT32  mCaihongGlinkRxLogs;
+
+STATIC UINT32
+CaihongAsciiLen (
+  IN CONST CHAR8  *S
+  )
+{
+  UINT32  N = 0;
+  while ((S != NULL) && (S[N] != 0)) {
+    N++;
+  }
+  return N;
+}
+
+STATIC BOOLEAN
+CaihongAsciiEq (
+  IN CONST CHAR8  *A,
+  IN CONST CHAR8  *B
+  )
+{
+  UINT32  I;
+  if ((A == NULL) || (B == NULL)) {
+    return FALSE;
+  }
+  for (I = 0; ; I++) {
+    if (A[I] != B[I]) {
+      return FALSE;
+    }
+    if (A[I] == 0) {
+      return TRUE;
+    }
+  }
+}
+
+STATIC UINT8 *
+CaihongSmemItem (
+  IN UINT16   Host1,
+  IN UINT16   Item,
+  OUT UINT32  *OutSize
+  )
+{
+  UINT64  B = CAIHONG_GLINK_SMEM_BASE;
+  UINT64  Sz = CAIHONG_GLINK_SMEM_SIZE;
+  UINT8   *Pt = (UINT8 *)(UINTN)(B + Sz - 4096);
+  UINT32  I, N = *(volatile UINT32 *)(Pt + 8);
+
+  for (I = 0; (I < N) && (I < 32); I++) {
+    UINT8   *E = Pt + 32 + 48 * I;
+    UINT32  Off = *(volatile UINT32 *)(E + 0);
+    UINT32  Size = *(volatile UINT32 *)(E + 4);
+    UINT16  H0 = *(volatile UINT16 *)(E + 12);
+    UINT16  H1 = *(volatile UINT16 *)(E + 14);
+    if ((Off != 0) && (Size != 0) && (H0 == 0) && (H1 == Host1)) {
+      UINT8   *H = (UINT8 *)(UINTN)(B + Off);
+      UINT32  Free = *(volatile UINT32 *)(H + 8);
+      UINT8   *Ent = H + 32;
+      while (Ent < H + Free) {
+        UINT16  Canary = *(volatile UINT16 *)Ent;
+        UINT16  It = *(volatile UINT16 *)(Ent + 2);
+        UINT32  ESize = *(volatile UINT32 *)(Ent + 4);
+        UINT16  PadHdr = *(volatile UINT16 *)(Ent + 10);
+        if (Canary != 0xA5A5) {
+          break;
+        }
+        if (It == Item) {
+          if (OutSize != NULL) {
+            *OutSize = ESize;
+          }
+          return Ent + 16 + PadHdr;
+        }
+        Ent += 16 + PadHdr + ESize;
+      }
+    }
+  }
+  return NULL;
+}
+
+STATIC UINT8
+CaihongGlinkRxByte (
+  IN UINT32  Off
+  );
+
+STATIC UINT32
+CaihongGlinkRxWord (
+  IN UINT32  Off
+  )
+{
+  UINT32  V;
+  V  = (UINT32)CaihongGlinkRxByte (Off);
+  V |= (UINT32)CaihongGlinkRxByte (Off + 1) << 8;
+  V |= (UINT32)CaihongGlinkRxByte (Off + 2) << 16;
+  V |= (UINT32)CaihongGlinkRxByte (Off + 3) << 24;
+  return V;
+}
+
+STATIC UINT8
+CaihongGlinkRxByte (
+  IN UINT32  Off
+  )
+{
+  return *(volatile UINT8 *)(mCaihongGlinkRx + (Off & CAIHONG_GLINK_RING_MASK));
+}
+
+STATIC VOID
+CaihongGlinkTxBytes (
+  IN CONST UINT8  *Buf,
+  IN UINT32       Len
+  )
+{
+  UINT32  Head = mCaihongGlinkD[1] & CAIHONG_GLINK_RING_MASK;
+  UINT32  Padded = (Len + 7) & ~7U;
+  UINT32  I;
+
+  for (I = 0; I < Padded; I += 4) {
+    UINT32  W = 0;
+    UINT32  J;
+    for (J = 0; (J < 4) && ((I + J) < Len); J++) {
+      W |= ((UINT32)Buf[I + J]) << (8 * J);
+    }
+    *(volatile UINT32 *)(mCaihongGlinkTx + Head) = W;
+    Head = (Head + 4) & CAIHONG_GLINK_RING_MASK;
+  }
+  MemoryFence ();
+  mCaihongGlinkD[1] = Head;
+  MemoryFence ();
+  MmioWrite32 ((UINTN)(CAIHONG_GLINK_IPCC_BASE + 0x0C), 0x00030000U);
+}
+
+STATIC VOID
+CaihongGlinkSendHdr (
+  IN UINT16  Cmd,
+  IN UINT16  Param1,
+  IN UINT32  Param2
+  )
+{
+  UINT32  W[2];
+  W[0] = (UINT32)Cmd | ((UINT32)Param1 << 16);
+  W[1] = Param2;
+  CaihongGlinkTxBytes ((CONST UINT8 *)W, sizeof (W));
+}
+
+STATIC INTN
+CaihongGlinkFindLocal (
+  IN UINT32  Cid
+  )
+{
+  UINTN  I;
+  for (I = 0; I < CAIHONG_GLINK_CH_COUNT; I++) {
+    if (mCaihongGlinkCh[I].LocalCid == Cid) {
+      return (INTN)I;
+    }
+  }
+  return -1;
+}
+
+STATIC INTN
+CaihongGlinkFindRemote (
+  IN UINT32  Cid
+  )
+{
+  UINTN  I;
+  for (I = 0; I < CAIHONG_GLINK_CH_COUNT; I++) {
+    if ((mCaihongGlinkCh[I].RemoteCid != 0xFFFF) && (mCaihongGlinkCh[I].RemoteCid == Cid)) {
+      return (INTN)I;
+    }
+  }
+  return -1;
+}
+
+STATIC INTN
+CaihongGlinkFindByIntent (
+  IN UINT32  Iid
+  )
+{
+  UINTN  I;
+  for (I = 0; I < CAIHONG_GLINK_CH_COUNT; I++) {
+    if ((Iid >= mCaihongGlinkCh[I].LocalIntentBase) &&
+        (Iid < mCaihongGlinkCh[I].LocalIntentBase + mCaihongGlinkCh[I].LocalIntentCount)) {
+      return (INTN)I;
+    }
+  }
+  return -1;
+}
+
+STATIC INTN
+CaihongGlinkFindName (
+  IN CONST CHAR8  *Name
+  )
+{
+  UINTN  I;
+  for (I = 0; I < CAIHONG_GLINK_CH_COUNT; I++) {
+    if (CaihongAsciiEq (mCaihongGlinkCh[I].Name, Name)) {
+      return (INTN)I;
+    }
+  }
+  return -1;
+}
+
+STATIC VOID
+CaihongGlinkSendOpen (
+  IN UINTN  Ch
+  )
+{
+  UINT8   Buf[96];
+  UINT32  NameLen = CaihongAsciiLen (mCaihongGlinkCh[Ch].Name) + 1;
+  UINT32  Total = 8 + ((NameLen + 7) & ~7U);
+
+  ZeroMem (Buf, sizeof (Buf));
+  *(UINT32 *)(Buf + 0) = 0x00000002U | ((UINT32)mCaihongGlinkCh[Ch].LocalCid << 16);
+  *(UINT32 *)(Buf + 4) = NameLen;
+  CopyMem (Buf + 8, mCaihongGlinkCh[Ch].Name, NameLen);
+  DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: OPEN ch=%u lcid=%u name=%a len=%u\n", (UINT32)Ch, (UINT32)mCaihongGlinkCh[Ch].LocalCid, mCaihongGlinkCh[Ch].Name, NameLen));
+  CaihongGlinkTxBytes (Buf, Total);
+}
+
+STATIC VOID
+CaihongGlinkAdvertiseIntent (
+  IN UINTN   Ch,
+  IN UINT32  Iid,
+  IN UINT32  Size
+  )
+{
+  UINT32  W[4];
+  W[0] = 0x00000005U | ((UINT32)mCaihongGlinkCh[Ch].LocalCid << 16);
+  W[1] = 1;
+  W[2] = Size;
+  W[3] = Iid;
+  CaihongGlinkTxBytes ((CONST UINT8 *)W, sizeof (W));
+}
+
+STATIC VOID
+CaihongGlinkAdvertiseBase (
+  IN UINTN  Ch
+  )
+{
+  UINT32  I;
+  if (mCaihongGlinkCh[Ch].IntentsAdvertised) {
+    return;
+  }
+  for (I = 0; I < mCaihongGlinkCh[Ch].LocalIntentCount; I++) {
+    CaihongGlinkAdvertiseIntent (Ch, mCaihongGlinkCh[Ch].LocalIntentBase + I, 512);
+  }
+  mCaihongGlinkCh[Ch].IntentsAdvertised = TRUE;
+  DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: advertised %u local intents on ch=%u\n", mCaihongGlinkCh[Ch].LocalIntentCount, (UINT32)Ch));
+}
+
+STATIC VOID
+CaihongGlinkMaybeReady (
+  IN UINTN  Ch
+  )
+{
+  if (mCaihongGlinkCh[Ch].GotOpenAck && mCaihongGlinkCh[Ch].GotOpen) {
+    CaihongGlinkAdvertiseBase (Ch);
+  }
+}
+
+STATIC VOID
+CaihongGlinkHandleRxMsg (
+  IN UINTN        Ch,
+  IN CONST UINT8  *Msg,
+  IN UINT32       Len
+  )
+{
+  UINT32  Owner, Type, Opcode;
+
+  if (Ch == CAIHONG_GLINK_CH_LOGS) {
+    return;
+  }
+  if (Len < 12) {
+    return;
+  }
+  Owner  = *(CONST UINT32 *)(Msg + 0);
+  Type   = *(CONST UINT32 *)(Msg + 4);
+  Opcode = *(CONST UINT32 *)(Msg + 8);
+  if (mCaihongGlinkRxLogs < 40) {
+    mCaihongGlinkRxLogs++;
+    DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: RX ch=%u len=%u owner=%x type=%x op=%x\n", (UINT32)Ch, Len, Owner, Type, Opcode));
+  }
+  if (Owner == CAIHONG_GLINK_OWNER_UCSI) {
+    if (Opcode == 0x11) {
+      mCaihongUcsiRxLen = (Len > sizeof (mCaihongUcsiRx)) ? sizeof (mCaihongUcsiRx) : Len;
+      CopyMem (mCaihongUcsiRx, Msg, mCaihongUcsiRxLen);
+      mCaihongUcsiReadRet = (Len >= sizeof (mCaihongUcsiRx)) ? *(CONST UINT32 *)(Msg + 60) : 0xFFFFFFFFU;
+      mCaihongUcsiReadSeq++;
+    } else if (Opcode == 0x12) {
+      mCaihongUcsiWriteRet = (Len >= 16) ? *(CONST UINT32 *)(Msg + 12) : 0xFFFFFFFFU;
+      mCaihongUcsiWriteAckSeq++;
+    } else if (Opcode == 0x13) {
+      mCaihongUcsiNotifySeq++;
+    }
+  }
+}
+
+STATIC VOID
+CaihongGlinkPoll (
+  VOID
+  )
+{
+  UINT32  Head = mCaihongGlinkD[3] & CAIHONG_GLINK_RING_MASK;
+
+  while (mCaihongGlinkRxPos != Head) {
+    UINT32  Avail = (Head - mCaihongGlinkRxPos) & CAIHONG_GLINK_RING_MASK;
+    UINT32  W0, W1, Cmd, Param1, Param2, Adv = 8;
+
+    if (Avail < 8) {
+      break;
+    }
+    W0 = CaihongGlinkRxWord (mCaihongGlinkRxPos);
+    W1 = CaihongGlinkRxWord (mCaihongGlinkRxPos + 4);
+    Cmd = W0 & 0xFFFFU;
+    Param1 = W0 >> 16;
+    Param2 = W1;
+
+    if (Cmd == 2) { // OPEN
+      CHAR8   Name[64];
+      UINT32  NameLen = Param2;
+      UINT32  I;
+      INTN    Ch;
+      Adv = 8 + ((Param2 + 7) & ~7U);
+      if (Avail < Adv) {
+        break;
+      }
+      ZeroMem (Name, sizeof (Name));
+      for (I = 0; (I < NameLen) && (I < sizeof (Name) - 1); I++) {
+        Name[I] = (CHAR8)CaihongGlinkRxByte (mCaihongGlinkRxPos + 8 + I);
+      }
+      Ch = CaihongGlinkFindName (Name);
+      DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: RX OPEN rcid=%u len=%u name=%a ch=%d\n", Param1, NameLen, Name, Ch));
+      if (Ch >= 0) {
+        mCaihongGlinkCh[Ch].RemoteCid = (UINT16)Param1;
+        mCaihongGlinkCh[Ch].GotOpen = TRUE;
+        CaihongGlinkSendHdr (4, (UINT16)Param1, 0); // OPEN_ACK echo remote cid
+        CaihongGlinkMaybeReady ((UINTN)Ch);
+      } else {
+        CaihongGlinkSendHdr (4, (UINT16)Param1, 0);
+      }
+    } else if (Cmd == 4) { // OPEN_ACK
+      INTN  Ch = CaihongGlinkFindLocal (Param1);
+      DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: RX OPEN_ACK lcid=%u ch=%d\n", Param1, Ch));
+      if (Ch >= 0) {
+        mCaihongGlinkCh[Ch].GotOpenAck = TRUE;
+        CaihongGlinkMaybeReady ((UINTN)Ch);
+      }
+    } else if (Cmd == 5) { // INTENT
+      UINT32  Count = Param2;
+      UINT32  I;
+      INTN    Ch;
+      Adv = 8 + Count * 8;
+      if (Avail < Adv) {
+        break;
+      }
+      Ch = CaihongGlinkFindRemote (Param1);
+      DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: RX INTENT rcid=%u count=%u ch=%d\n", Param1, Count, Ch));
+      if (Ch >= 0) {
+        CAIHONG_GLINK_CHANNEL  *C = &mCaihongGlinkCh[Ch];
+        for (I = 0; I < Count; I++) {
+          UINT32  Size = CaihongGlinkRxWord (mCaihongGlinkRxPos + 8 + I * 8);
+          UINT32  Iid = CaihongGlinkRxWord (mCaihongGlinkRxPos + 12 + I * 8);
+          UINT32  J;
+          BOOLEAN Found = FALSE;
+          for (J = 0; J < C->RemoteCount; J++) {
+            if (C->Remote[J].Id == Iid) {
+              C->Remote[J].Size = Size;
+              C->Remote[J].InUse = FALSE;
+              Found = TRUE;
+              break;
+            }
+          }
+          if (!Found && (C->RemoteCount < CAIHONG_GLINK_MAX_RINT)) {
+            C->Remote[C->RemoteCount].Size = Size;
+            C->Remote[C->RemoteCount].Id = Iid;
+            C->Remote[C->RemoteCount].InUse = FALSE;
+            C->RemoteCount++;
+          }
+        }
+      }
+    } else if ((Cmd == 6) || (Cmd == 14)) { // RX_DONE(_W_REUSE)
+      INTN  Ch = CaihongGlinkFindRemote (Param1);
+      if (Ch >= 0) {
+        CAIHONG_GLINK_CHANNEL  *C = &mCaihongGlinkCh[Ch];
+        UINT32  I;
+        for (I = 0; I < C->RemoteCount; I++) {
+          if (C->Remote[I].Id == Param2) {
+            C->Remote[I].InUse = FALSE;
+            break;
+          }
+        }
+      }
+    } else if (Cmd == 7) { // RX_INTENT_REQ
+      INTN  Ch = CaihongGlinkFindRemote (Param1);
+      DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: RX INTENT_REQ rcid=%u size=%u ch=%d\n", Param1, Param2, Ch));
+      if (Ch >= 0) {
+        UINT32  NewId = mCaihongGlinkCh[Ch].NextLocalIntent++;
+        UINT32  Size = (Param2 < 512) ? 512 : Param2;
+        CaihongGlinkAdvertiseIntent ((UINTN)Ch, NewId, Size);
+        CaihongGlinkSendHdr (8, mCaihongGlinkCh[Ch].LocalCid, 1);
+      } else {
+        CaihongGlinkSendHdr (8, 0, 0);
+      }
+    } else if (Cmd == 0) { // VERSION
+      mCaihongGlinkNegFeatures = mCaihongGlinkFeatures & Param2;
+      DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: RX VERSION ver=%u features=%x -> ack features=%x\n", Param1, Param2, mCaihongGlinkNegFeatures));
+      CaihongGlinkSendHdr (1, 1, mCaihongGlinkNegFeatures);
+    } else if (Cmd == 1) { // VERSION_ACK
+      mCaihongGlinkVersionAck = TRUE;
+      if (Param2 != mCaihongGlinkFeatures) {
+        mCaihongGlinkNegFeatures = mCaihongGlinkFeatures & Param2;
+        CaihongGlinkSendHdr (0, 1, mCaihongGlinkNegFeatures);
+      }
+      DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: RX VERSION_ACK ver=%u features=%x\n", Param1, Param2));
+    } else if ((Cmd == 9) || (Cmd == 12)) { // TX_DATA / TX_DATA_CONT
+      UINT32  Size, Left, I;
+      INTN    Ch;
+      if (Avail < 16) {
+        break;
+      }
+      Size = CaihongGlinkRxWord (mCaihongGlinkRxPos + 8);
+      Left = CaihongGlinkRxWord (mCaihongGlinkRxPos + 12);
+      Adv = 16 + ((Size + 7) & ~7U);
+      if (Avail < Adv) {
+        break;
+      }
+      Ch = CaihongGlinkFindRemote (Param1);
+      if (Ch < 0) {
+        Ch = CaihongGlinkFindByIntent (Param2);
+      }
+      if (Ch >= 0) {
+        CAIHONG_GLINK_CHANNEL  *C = &mCaihongGlinkCh[Ch];
+        if (Ch != CAIHONG_GLINK_CH_LOGS) {
+          for (I = 0; I < Size; I++) {
+            if (C->AsmLen < sizeof (C->Asm)) {
+              C->Asm[C->AsmLen++] = CaihongGlinkRxByte (mCaihongGlinkRxPos + 16 + I);
+            } else {
+              C->AsmOverflow = TRUE;
+            }
+          }
+        }
+        if (Left == 0) {
+          UINT32  Rd[2];
+          UINT32  Len = (Ch == CAIHONG_GLINK_CH_LOGS) ? 0 : C->AsmLen;
+          if (Ch != CAIHONG_GLINK_CH_LOGS) {
+            if (!C->AsmOverflow) {
+              CopyMem (C->Msg, C->Asm, Len);
+              C->MsgLen = Len;
+              C->MsgSeq++;
+            } else {
+              C->MsgLen = 0;
+            }
+          }
+          C->AsmLen = 0;
+          C->AsmOverflow = FALSE;
+          Rd[0] = 0x0000000EU | ((UINT32)C->LocalCid << 16);
+          Rd[1] = Param2;
+          CaihongGlinkTxBytes ((CONST UINT8 *)Rd, sizeof (Rd));
+          if ((Ch != CAIHONG_GLINK_CH_LOGS) && (C->MsgLen >= 12)) {
+            CaihongGlinkHandleRxMsg ((UINTN)Ch, C->Msg, C->MsgLen);
+          }
+        }
+      } else {
+        DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: RX TX_DATA no channel rcid=%u liid=%u size=%u left=%u\n", Param1, Param2, Size, Left));
+      }
+    } else if (Cmd == 10) { // TX_DATA_ZERO_COPY
+      if (Avail < 24) {
+        break;
+      }
+      Adv = 24;
+      DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: RX ZERO_COPY ignored rcid=%u\n", Param1));
+    } else if (Cmd == 13) { // READ_NOTIF
+      Adv = 8;
+    } else {
+      DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: RX cmd=%u p1=%u p2=%u\n", Cmd, Param1, Param2));
+      Adv = 8;
+    }
+
+    mCaihongGlinkRxPos = (mCaihongGlinkRxPos + Adv) & CAIHONG_GLINK_RING_MASK;
+    mCaihongGlinkD[2] = mCaihongGlinkRxPos;
+  }
+  mCaihongGlinkD[2] = mCaihongGlinkRxPos;
+}
+
+STATIC VOID
+CaihongGlinkDrain (
+  IN UINT32  Ms
+  )
+{
+  UINT32  I;
+  for (I = 0; I < Ms * 10; I++) {
+    CaihongGlinkPoll ();
+    gBS->Stall (100);
+  }
+}
+
+STATIC BOOLEAN
+CaihongGlinkSendData (
+  IN UINTN        Ch,
+  IN CONST VOID   *Data,
+  IN UINT32       Len
+  )
+{
+  CAIHONG_GLINK_CHANNEL  *C = &mCaihongGlinkCh[Ch];
+  UINT32                 T, I, Pick = 0xFFFFFFFFU;
+  UINT8                  Buf[CAIHONG_GLINK_MSG_MAX + 32];
+
+  if (Len > CAIHONG_GLINK_MSG_MAX) {
+    return FALSE;
+  }
+  for (T = 0; T < 2000; T++) {
+    CaihongGlinkPoll ();
+    Pick = 0xFFFFFFFFU;
+    for (I = 0; I < C->RemoteCount; I++) {
+      if (!C->Remote[I].InUse && (C->Remote[I].Size >= Len)) {
+        if ((Pick == 0xFFFFFFFFU) || (C->Remote[I].Size < C->Remote[Pick].Size)) {
+          Pick = I;
+        }
+      }
+    }
+    if (Pick != 0xFFFFFFFFU) {
+      break;
+    }
+    gBS->Stall (1000);
+  }
+  if (Pick == 0xFFFFFFFFU) {
+    DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: no remote intent ch=%u len=%u rcount=%u\n", (UINT32)Ch, Len, C->RemoteCount));
+    return FALSE;
+  }
+  C->Remote[Pick].InUse = TRUE;
+  ZeroMem (Buf, sizeof (Buf));
+  *(UINT32 *)(Buf + 0) = 0x00000009U | ((UINT32)C->LocalCid << 16);
+  *(UINT32 *)(Buf + 4) = C->Remote[Pick].Id;
+  *(UINT32 *)(Buf + 8) = Len;
+  *(UINT32 *)(Buf + 12) = 0;
+  CopyMem (Buf + 16, Data, Len);
+  CaihongGlinkTxBytes (Buf, 16 + Len);
+  return TRUE;
+}
+
+STATIC BOOLEAN
+CaihongGlinkInit (
+  VOID
+  )
+{
+  UINT32  SzD = 0, SzTx = 0, SzRx = 0;
+  UINT32  T, I;
+  UINTN   Ch;
+
+  ZeroMem (mCaihongGlinkCh, sizeof (mCaihongGlinkCh));
+  mCaihongGlinkD = (volatile UINT32 *)CaihongSmemItem (2, 478, &SzD);
+  mCaihongGlinkTx = (volatile UINT8 *)CaihongSmemItem (2, 479, &SzTx);
+  mCaihongGlinkRx = (volatile UINT8 *)CaihongSmemItem (2, 480, &SzRx);
+  DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: SMEM D=%p sz=0x%x Tx=%p sz=0x%x Rx=%p sz=0x%x\n",
+    (VOID *)mCaihongGlinkD, SzD, (VOID *)mCaihongGlinkTx, SzTx, (VOID *)mCaihongGlinkRx, SzRx));
+  CaihongFlushLog ();
+  if ((mCaihongGlinkD == NULL) || (mCaihongGlinkTx == NULL) || (mCaihongGlinkRx == NULL) ||
+      (SzD < 16) || (SzTx < CAIHONG_GLINK_RING_SIZE) || (SzRx < CAIHONG_GLINK_RING_SIZE)) {
+    DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: SMEM items invalid\n"));
+    return FALSE;
+  }
+  DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: desc=%08x %08x %08x %08x\n", mCaihongGlinkD[0], mCaihongGlinkD[1], mCaihongGlinkD[2], mCaihongGlinkD[3]));
+  mCaihongGlinkRxPos = mCaihongGlinkD[2] & CAIHONG_GLINK_RING_MASK;
+
+  mCaihongGlinkCh[CAIHONG_GLINK_CH_RTR].Name = "PMIC_RTR_ADSP_APPS";
+  mCaihongGlinkCh[CAIHONG_GLINK_CH_RTR].LocalCid = 8;
+  mCaihongGlinkCh[CAIHONG_GLINK_CH_RTR].RemoteCid = 0xFFFF;
+  mCaihongGlinkCh[CAIHONG_GLINK_CH_RTR].LocalIntentBase = 1;
+  mCaihongGlinkCh[CAIHONG_GLINK_CH_RTR].LocalIntentCount = 6;
+  mCaihongGlinkCh[CAIHONG_GLINK_CH_RTR].NextLocalIntent = 7;
+
+  mCaihongGlinkCh[CAIHONG_GLINK_CH_LOGS].Name = "PMIC_LOGS_ADSP_APPS";
+  mCaihongGlinkCh[CAIHONG_GLINK_CH_LOGS].LocalCid = 9;
+  mCaihongGlinkCh[CAIHONG_GLINK_CH_LOGS].RemoteCid = 0xFFFF;
+  mCaihongGlinkCh[CAIHONG_GLINK_CH_LOGS].LocalIntentBase = 0x21;
+  mCaihongGlinkCh[CAIHONG_GLINK_CH_LOGS].LocalIntentCount = 2;
+  mCaihongGlinkCh[CAIHONG_GLINK_CH_LOGS].NextLocalIntent = 0x23;
+
+  mCaihongGlinkFeatures = CAIHONG_GLINK_FEATURE_REUSE;
+  mCaihongGlinkNegFeatures = mCaihongGlinkFeatures;
+  mCaihongGlinkVersionAck = FALSE;
+  mCaihongUcsiReadSeq = 0;
+  mCaihongUcsiWriteAckSeq = 0;
+  mCaihongUcsiNotifySeq = 0;
+  mCaihongUcsiReadRet = 0xFFFFFFFFU;
+  mCaihongUcsiWriteRet = 0xFFFFFFFFU;
+  mCaihongGlinkRxLogs = 0;
+
+  CaihongGlinkSendHdr (0, 1, mCaihongGlinkFeatures); // VERSION
+  for (Ch = 0; Ch < CAIHONG_GLINK_CH_COUNT; Ch++) {
+    CaihongGlinkSendOpen (Ch);
+  }
+  DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: version+open sent\n"));
+  CaihongFlushLog ();
+
+  for (T = 0; T < 5000; T++) {
+    CaihongGlinkPoll ();
+    if ((mCaihongGlinkCh[CAIHONG_GLINK_CH_RTR].GotOpenAck) &&
+        (mCaihongGlinkCh[CAIHONG_GLINK_CH_RTR].GotOpen) &&
+        (mCaihongGlinkCh[CAIHONG_GLINK_CH_RTR].IntentsAdvertised) &&
+        (mCaihongGlinkCh[CAIHONG_GLINK_CH_RTR].RemoteCount > 0)) {
+      break;
+    }
+    gBS->Stall (1000);
+  }
+  for (I = 0; I < CAIHONG_GLINK_CH_COUNT; I++) {
+    DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: ch%u state ack=%u open=%u rcid=%u adv=%u rint=%u\n",
+      I, (UINT32)mCaihongGlinkCh[I].GotOpenAck, (UINT32)mCaihongGlinkCh[I].GotOpen,
+      (UINT32)mCaihongGlinkCh[I].RemoteCid, (UINT32)mCaihongGlinkCh[I].IntentsAdvertised,
+      mCaihongGlinkCh[I].RemoteCount));
+  }
+  CaihongFlushLog ();
+  if (!mCaihongGlinkCh[CAIHONG_GLINK_CH_RTR].GotOpenAck ||
+      !mCaihongGlinkCh[CAIHONG_GLINK_CH_RTR].GotOpen ||
+      (mCaihongGlinkCh[CAIHONG_GLINK_CH_RTR].RemoteCount == 0)) {
+    DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: init FAILED\n"));
+    return FALSE;
+  }
+  DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: init OK\n"));
+  return TRUE;
+}
+
+STATIC BOOLEAN
+CaihongUcsiRead (
+  OUT UINT8   *Out48,
+  OUT UINT32  *OutCci
+  )
+{
+  UINT32  Start = mCaihongUcsiReadSeq;
+  UINT32  Rq[3];
+  UINT32  T;
+
+  Rq[0] = CAIHONG_GLINK_OWNER_UCSI;
+  Rq[1] = 1;
+  Rq[2] = 0x11;
+  if (!CaihongGlinkSendData (CAIHONG_GLINK_CH_RTR, Rq, sizeof (Rq))) {
+    return FALSE;
+  }
+  for (T = 0; T < 1200; T++) {
+    CaihongGlinkPoll ();
+    if (mCaihongUcsiReadSeq != Start) {
+      CopyMem (Out48, mCaihongUcsiRx + 12, 48);
+      if (OutCci != NULL) {
+        *OutCci = *(UINT32 *)(Out48 + 4);
+      }
+      return TRUE;
+    }
+    gBS->Stall (1000);
+  }
+  return FALSE;
+}
+
+STATIC BOOLEAN
+CaihongUcsiWriteRaw (
+  IN  UINT64  Control,
+  OUT UINT32  *OutRet
+  )
+{
+  UINT8   Buf[64];
+  UINT32  Start = mCaihongUcsiWriteAckSeq;
+  UINT32  T;
+
+  ZeroMem (Buf, sizeof (Buf));
+  *(UINT32 *)(Buf + 0) = CAIHONG_GLINK_OWNER_UCSI;
+  *(UINT32 *)(Buf + 4) = 1;
+  *(UINT32 *)(Buf + 8) = 0x12;
+  CopyMem (Buf + 20, &Control, 8);
+  if (!CaihongGlinkSendData (CAIHONG_GLINK_CH_RTR, Buf, sizeof (Buf))) {
+    return FALSE;
+  }
+  for (T = 0; T < 1500; T++) {
+    CaihongGlinkPoll ();
+    if (mCaihongUcsiWriteAckSeq != Start) {
+      if (OutRet != NULL) {
+        *OutRet = mCaihongUcsiWriteRet;
+      }
+      return (mCaihongUcsiWriteRet == 0);
+    }
+    gBS->Stall (1000);
+  }
+  return FALSE;
+}
+
+STATIC UINT32
+CaihongUcsiCmd (
+  IN CONST CHAR8  *Tag,
+  IN UINT64       Control,
+  OUT UINT8       *Out48
+  )
+{
+  UINT8   B[48];
+  UINT32  T, Cci = 0, Ret = 0xFFFFFFFFU;
+  BOOLEAN Got = FALSE;
+
+  ZeroMem (B, sizeof (B));
+  if (!CaihongUcsiWriteRaw (Control, &Ret)) {
+    DEBUG ((DEBUG_ERROR, "CAIHONG UCSI %a: write failed ret=%x\n", Tag, Ret));
+    return 0xFFFFFFFFU;
+  }
+  for (T = 0; T < 30; T++) {
+    gBS->Stall (100000);
+    if (!CaihongUcsiRead (B, &Cci)) {
+      continue;
+    }
+    Got = TRUE;
+    if ((Cci & 0xC8000000U) != 0) {
+      break;
+    }
+  }
+  DEBUG ((DEBUG_ERROR, "CAIHONG UCSI %a: got=%u cci=%08x ver=%04x in=%08x %08x %08x %08x out=%08x\n",
+    Tag, (UINT32)Got, Cci, *(UINT16 *)(B + 0), *(UINT32 *)(B + 16), *(UINT32 *)(B + 20),
+    *(UINT32 *)(B + 24), *(UINT32 *)(B + 28), *(UINT32 *)(B + 32)));
+  if (!Got) {
+    return 0xFFFFFFFFU;
+  }
+  if (Out48 != NULL) {
+    CopyMem (Out48, B, 48);
+  }
+  if ((Cci & 0x80000000U) != 0) {
+    UINT32  AckRet = 0;
+    (VOID)CaihongUcsiWriteRaw (0x04ULL | (1ULL << 17), &AckRet);
+    gBS->Stall (200000);
+    (VOID)CaihongUcsiRead (B, NULL);
+  }
+  return Cci;
+}
+
+STATIC UINT32
+CaihongUcsiConnStatus (
+  OUT UINT32  *W0,
+  OUT UINT32  *W1
+  )
+{
+  UINT8   B[48];
+  UINT32  Cci = CaihongUcsiCmd ("conn-status", 0x12ULL | (1ULL << 16), B);
+  *W0 = *(UINT32 *)(B + 16);
+  *W1 = *(UINT32 *)(B + 20);
+  return Cci;
+}
+
+STATIC VOID
+CaihongMiniGlinkHost (
+  VOID
+  )
+{
+  UINT8   B[48];
+  UINT32  T, W0 = 0xFFFFFFFFU, W1 = 0xFFFFFFFFU, L0 = 0xFFFFFFFFU, L1 = 0xFFFFFFFFU, Cci;
+  UINT32  Pan[4];
+  BOOLEAN Gone = FALSE, Attached = FALSE;
+
+  DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: host setup start\n"));
+  CaihongFlushLog ();
+  if (!CaihongGlinkInit ()) {
+    CaihongFlushLog ();
+    return;
+  }
+
+  Pan[0] = CAIHONG_GLINK_OWNER_ALT;
+  Pan[1] = 1;
+  Pan[2] = 0x15;
+  Pan[3] = 1;
+  (VOID)CaihongGlinkSendData (CAIHONG_GLINK_CH_RTR, Pan, sizeof (Pan));
+  gBS->Stall (200000);
+  (VOID)CaihongUcsiRead (B, NULL);
+  (VOID)CaihongUcsiCmd ("ppm-reset", 0x01, B);
+  (VOID)CaihongUcsiCmd ("notif-en", 0x05ULL | (0x8001ULL << 16), B);
+  (VOID)CaihongUcsiCmd ("get-cap", 0x06, B);
+  (VOID)CaihongUcsiCmd ("conn1-status", 0x12ULL | (1ULL << 16), B);
+  (VOID)CaihongUcsiCmd ("conn2-status", 0x12ULL | (2ULL << 16), B);
+  CaihongFlushLog ();
+
+  DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: waiting for PC cable detach\n"));
+  CaihongFlushLog ();
+  for (T = 0; T < 120; T++) {
+    Cci = CaihongUcsiConnStatus (&W0, &W1);
+    if ((W0 != L0) || (W1 != L1)) {
+      DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: t=%u cci=%08x st=%08x %08x conn=%u pwr=%u op=%u\n",
+        T, Cci, W0, W1, (W0 >> 19) & 1, (W0 >> 20) & 1, (W0 >> 16) & 7));
+      L0 = W0;
+      L1 = W1;
+    }
+    if ((Cci != 0xFFFFFFFFU) && (((W0 >> 19) & 1) == 0)) {
+      Gone = TRUE;
+      break;
+    }
+    CaihongGlinkDrain (500);
+  }
+  DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: cable gone=%u -> SET_CCOM Rp / SET_PDR source / SET_UOR DFP\n", (UINT32)Gone));
+  CaihongFlushLog ();
+  (VOID)CaihongUcsiCmd ("ccom-rp", 0x08ULL | (1ULL << 16) | (1ULL << 23), B);
+  (VOID)CaihongUcsiCmd ("pdr-source", 0x0BULL | (1ULL << 16) | (1ULL << 23), B);
+  (VOID)CaihongUcsiCmd ("uor-dfp", 0x09ULL | (1ULL << 16) | (1ULL << 23), B);
+  CaihongFlushLog ();
+
+  DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: waiting for device attach\n"));
+  L0 = 0xFFFFFFFFU;
+  L1 = 0xFFFFFFFFU;
+  for (T = 0; T < 120; T++) {
+    Cci = CaihongUcsiConnStatus (&W0, &W1);
+    if ((W0 != L0) || (W1 != L1)) {
+      DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: t=%u cci=%08x st=%08x %08x conn=%u pwr=%u op=%u\n",
+        T, Cci, W0, W1, (W0 >> 19) & 1, (W0 >> 20) & 1, (W0 >> 16) & 7));
+      L0 = W0;
+      L1 = W1;
+    }
+    if ((Cci != 0xFFFFFFFFU) && (((W0 >> 19) & 1) != 0) && (((W0 >> 20) & 1) != 0)) {
+      Attached = TRUE;
+      break;
+    }
+    CaihongGlinkDrain (500);
+  }
+  DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: attached=%u end st=%08x %08x\n", (UINT32)Attached, W0, W1));
+  CaihongFlushLog ();
+  CaihongGlinkDrain (500);
+}
+
+
 VOID
 EFIAPI
 PlatformBootManagerAfterConsole ()
@@ -724,6 +1595,7 @@ PlatformBootManagerAfterConsole ()
               DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: PIL FULL_ADSP -> %r\n", PilSt));
               CaihongFlushLog ();
               if (!EFI_ERROR (PilSt)) {
+                CaihongMiniGlinkHost ();
                 EFI_GUID    PmicGuid = { 0x7429eb07, 0xf2e3, 0x4a6b, { 0xaa, 0x96, 0xc9, 0x09, 0xcd, 0x95, 0x6e, 0xf7 } };
                 VOID        *Pmic = NULL;
                 EFI_STATUS  PmicLoc;
