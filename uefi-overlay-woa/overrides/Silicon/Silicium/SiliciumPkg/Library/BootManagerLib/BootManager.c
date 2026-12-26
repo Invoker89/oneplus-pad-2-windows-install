@@ -1419,30 +1419,6 @@ CaihongMiniGlinkHost (
 }
 
 
-STATIC BOOLEAN
-CaihongImageContainsAscii (
-  IN EFI_LOADED_IMAGE_PROTOCOL  *Img,
-  IN CONST CHAR8                *Needle,
-  IN UINTN                      NeedleLen
-  )
-{
-  UINT8   *Base;
-  UINTN   Size, I;
-
-  if ((Img == NULL) || (Img->ImageBase == NULL) || (Img->ImageSize < NeedleLen)) {
-    return FALSE;
-  }
-  Base = (UINT8 *)Img->ImageBase;
-  Size = (UINTN)Img->ImageSize;
-  for (I = 0; I + NeedleLen <= Size; I++) {
-    if ((Base[I] == (UINT8)Needle[0]) &&
-        (CompareMem (Base + I, Needle, NeedleLen) == 0)) {
-      return TRUE;
-    }
-  }
-  return FALSE;
-}
-
 VOID
 EFIAPI
 PlatformBootManagerAfterConsole ()
@@ -1466,17 +1442,12 @@ PlatformBootManagerAfterConsole ()
         if (!EFI_ERROR (gBS->HandleProtocol (ImgHandles[Ii], &gEfiLoadedImageProtocolGuid, (VOID **)&Img)) && (Img != NULL) && (Img->FilePath != NULL)) {
           Path = ConvertDevicePathToText (Img->FilePath, TRUE, FALSE);
         }
-        {
-          BOOLEAN  ScanMatch = CaihongImageContainsAscii (Img, "ChargerLibTarget_GetBatteryCellType", sizeof ("ChargerLibTarget_GetBatteryCellType") - 1);
-          if (((Path != NULL) &&
-               ((StrStr (Path, L"4BCE7F36-428E-4393-99E3-7E0844404DBA") != NULL) ||
-                (StrStr (Path, L"4bce7f36-428e-4393-99e3-7e0844404dba") != NULL) ||
-                (StrStr (Path, L"QcomChargerDxeLA") != NULL))) || ScanMatch) {
+        if ((Path != NULL) && ((StrStr (Path, L"4BCE7F36-428E-4393-99E3-7E0844404DBA") != NULL) || (StrStr (Path, L"4bce7f36-428e-4393-99e3-7e0844404dba") != NULL) || (StrStr (Path, L"QcomChargerDxeLA") != NULL))) {
           UINT8       *Base = (UINT8 *)Img->ImageBase;
           VOID        *SetOsFn = Base + 0x10a88;
           VOID        *MountFn = Base + 0xaa64;
           EFI_STATUS  St1 = EFI_NOT_READY, St2 = EFI_NOT_READY;
-          DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: base=%p path=%s scan=%u\n", Base, Path != NULL ? Path : L"<scan>", (UINT32)ScanMatch));
+          DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: base=%p path=%s\n", Base, Path));
           CaihongFlushLog ();
           St1 = ((EFI_STATUS (*)(UINT32))SetOsFn)(0);
           DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: SetOS(0) -> %r\n", St1));
@@ -1740,62 +1711,10 @@ PlatformBootManagerAfterConsole ()
               CaihongFlushLog ();
               if (!EFI_ERROR (PilSt)) {
                 CaihongMiniGlinkHost ();
-                EFI_GUID    PmicGuid = { 0x7429eb07, 0xf2e3, 0x4a6b, { 0xaa, 0x96, 0xc9, 0x09, 0xcd, 0x95, 0x6e, 0xf7 } };
-                VOID        *Pmic = NULL;
-                EFI_STATUS  PmicLoc;
-                gBS->Stall (3000000);
-                DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: stall after PIL done\n"));
                 CaihongFlushLog ();
-                PmicLoc = gBS->LocateProtocol (&PmicGuid, NULL, &Pmic);
-                DEBUG ((DEBUG_ERROR, "CAIHONG GLINK: locate=%r iface=%p\n", PmicLoc, Pmic));
-                CaihongFlushLog ();
-                if (!EFI_ERROR (PmicLoc) && (Pmic != NULL)) {
-                  UINT64  Rev = *(UINT64 *)Pmic;
-                  UINTN   ConnectOff = 0;
-                  UINTN   StatusOff  = 0;
-                  VOID    *ConnectFn = NULL;
-                  VOID    *StatusFn  = NULL;
-                  UINTN   Cr = MAX_UINTN;
-                  if (Rev >= 0x00010007ULL) {
-                    ConnectOff = 0x40;
-                    StatusOff  = 0x48;
-                  } else if (Rev == 0x00010001ULL) {
-                    ConnectOff = 0x30;
-                    StatusOff  = 0x38;
-                  }
-                  DEBUG ((DEBUG_ERROR, "CAIHONG GLINK: rev=%lx connectOff=%x statusOff=%x\n", Rev, (UINT32)ConnectOff, (UINT32)StatusOff));
-                  CaihongFlushLog ();
-                  if (ConnectOff != 0) {
-                    ConnectFn = *(VOID **)((UINT8 *)Pmic + ConnectOff);
-                  }
-                  if (StatusOff != 0) {
-                    StatusFn = *(VOID **)((UINT8 *)Pmic + StatusOff);
-                  }
-                  if (ConnectFn != NULL) {
-                    DEBUG ((DEBUG_ERROR, "CAIHONG GLINK: Connect enter fn=%p\n", ConnectFn));
-                    CaihongFlushLog ();
-                    Cr = ((UINTN (*)(VOID))ConnectFn)();
-                    DEBUG ((DEBUG_ERROR, "CAIHONG GLINK: Connect -> %lx\n", Cr));
-                    CaihongFlushLog ();
-                  }
-                  if (StatusFn != NULL) {
-                    for (UINTN Gi = 0; Gi < 20; Gi++) {
-                      UINT8   Open = 0xEE;
-                      UINTN   Sr;
-                      gBS->Stall (1000000);
-                      Sr = ((UINTN (*)(UINT8 *))StatusFn)(&Open);
-                      DEBUG ((DEBUG_ERROR, "CAIHONG GLINK: status %u -> %lx open=%u\n", (UINT32)Gi, Sr, Open));
-                      CaihongFlushLog ();
-                      if ((Sr == 0) && (Open == 1)) {
-                        break;
-                      }
-                    }
-                  }
-                }
               }
             }
           }
-        }
         }
         if (Path != NULL) {
           FreePool (Path);
