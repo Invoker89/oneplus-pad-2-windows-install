@@ -501,7 +501,20 @@ PlatformBootManagerAfterConsole ()
                             EFI_STATUS VdSt2 = EFI_NOT_READY, SokSt2 = EFI_NOT_READY;
                             if (VdFn != NULL) VdSt2 = ((EFI_STATUS (*)(UINT32, UINT32 *))VdFn)(0, &Vd2);
                             if (SokFn != NULL) SokSt2 = ((EFI_STATUS (*)(UINT32, UINT32 *))SokFn)(0, &Sok2);
-                            DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: UsbPwrCtrl SetSrcMax(1500)=%r SetVbusEn(1)=%r proto=%p post vd=%r/%08x sok=%r/%08x\n", CurSt, VbSt2, PwrProto, VdSt2, Vd2, SokSt2, Sok2));
+                            DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: UsbPwrCtrl SetSrcMax(1500)=%r SetVbusEn(1)=%r proto=%08x post vd=%r/%08x sok=%r/%08x\n", CurSt, VbSt2, (UINT32)(UINTN)PwrProto, VdSt2, Vd2, SokSt2, Sok2));
+                          }
+                          {
+                            UINT32  *Cfg = (UINT32 *)((UINT8 *)PwrProto + 0xA8);
+                            DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: PwrCfg w[0x00..0x1c]=%08x %08x %08x %08x %08x %08x %08x %08x\n",
+                              Cfg[0], Cfg[1], Cfg[2], Cfg[3], Cfg[4], Cfg[5], Cfg[6], Cfg[7]));
+                            DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: PwrCfg w[0x40..0x5c]=%08x %08x %08x %08x %08x %08x %08x %08x\n",
+                              Cfg[0x10], Cfg[0x11], Cfg[0x12], Cfg[0x13], Cfg[0x14], Cfg[0x15], Cfg[0x16], Cfg[0x17]));
+                            DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: PwrCfg w[0x60..0x7c]=%08x %08x %08x %08x %08x %08x %08x %08x\n",
+                              Cfg[0x18], Cfg[0x19], Cfg[0x1a], Cfg[0x1b], Cfg[0x1c], Cfg[0x1d], Cfg[0x1e], Cfg[0x1f]));
+                            DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: PwrCfg w[0x80..0x9c]=%08x %08x %08x %08x %08x %08x %08x %08x\n",
+                              Cfg[0x20], Cfg[0x21], Cfg[0x22], Cfg[0x23], Cfg[0x24], Cfg[0x25], Cfg[0x26], Cfg[0x27]));
+                            DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: PwrCfg w[0xa0..0xbc]=%08x %08x %08x %08x %08x %08x %08x %08x\n",
+                              Cfg[0x28], Cfg[0x29], Cfg[0x2a], Cfg[0x2b], Cfg[0x2c], Cfg[0x2d], Cfg[0x2e], Cfg[0x2f]));
                           }
                         }
                         FreePool (PwrHandles);
