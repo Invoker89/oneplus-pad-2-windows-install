@@ -195,9 +195,10 @@ LogToFileDxeInitialize (
   IN EFI_SYSTEM_TABLE  *SystemTable
   )
 {
-  EFI_EVENT  ReadyToBootEvent = NULL;
-  EFI_EVENT  ExitBootServicesEvent = NULL;
-  EFI_EVENT  TimerEvent = NULL;
+  EFI_EVENT   ReadyToBootEvent = NULL;
+  EFI_EVENT   ExitBootServicesEvent = NULL;
+  EFI_EVENT   TimerEvent = NULL;
+  EFI_STATUS  Status;
 
   FlushLogToFile ();
 
