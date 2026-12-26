@@ -68,6 +68,56 @@ CaihongSmcProbe (
   Dst[5] = X5;
 }
 
+STATIC
+UINT64
+CaihongGetDaif (
+  VOID
+  )
+{
+  UINT64  V;
+
+  __asm__ volatile ("mrs %0, daif" : "=r" (V));
+  return V;
+}
+
+STATIC
+VOID
+CaihongSetDaif (
+  IN UINT64  V
+  )
+{
+  __asm__ volatile ("msr daif, %0" : : "r" (V) : "memory");
+}
+
+STATIC
+VOID
+CaihongUnmaskIrq (
+  VOID
+  )
+{
+  __asm__ volatile ("msr daifclr, #2\nisb" : : : "memory");
+}
+
+STATIC
+VOID
+CaihongLogIrqState (
+  IN CONST CHAR8  *Tag
+  )
+{
+  DEBUG ((
+    DEBUG_ERROR,
+    "CAIHONG IRQ %a: daif=%lx GICD[pending 0..3]=%08x %08x %08x %08x GICR[pending0..1]=%08x %08x\n",
+    Tag,
+    CaihongGetDaif (),
+    MmioRead32 (0x17100200),
+    MmioRead32 (0x17100204),
+    MmioRead32 (0x17100208),
+    MmioRead32 (0x1710020C),
+    MmioRead32 (0x17150200),
+    MmioRead32 (0x17150204)
+    ));
+}
+
 //
 // Stop dead on a forbidden UFS access (hardware doorbell write guard).
 // Defined before Pad2UfsHc.h, which calls it.
@@ -535,10 +585,15 @@ PlatformBootManagerAfterConsole ()
                         }
                         UINT64      SmcArgs[6];
                         UINT64      SmcOut[6];
+                        UINT64      DaifOrig;
+                        UINTN       Attempt;
                         DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage SCM begin subsys=%u pa=%lx sz=%lx\n", Subsys, Pa, Sz));
                         CaihongFlushLog ();
                         ((VOID (*)(UINT64, UINT64))(PilBase + 0x8cac))(Pa, Sz);
                         DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage cache flush done\n"));
+                        CaihongFlushLog ();
+                        DaifOrig = CaihongGetDaif ();
+                        CaihongLogIrqState ("pre");
                         CaihongFlushLog ();
                         SmcArgs[0] = 0x42000205ULL;
                         SmcArgs[1] = 1;
@@ -552,6 +607,26 @@ PlatformBootManagerAfterConsole ()
                         DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage raw SMC x0=%lx x1=%lx x2=%lx x3=%lx\n", SmcOut[0], SmcOut[1], SmcOut[2], SmcOut[3]));
                         CaihongFlushLog ();
                         ScmSt = SmcOut[0];
+                        if (ScmSt == 1) {
+                          for (Attempt = 0; (Attempt < 3) && (ScmSt == 1); Attempt++) {
+                            CaihongUnmaskIrq ();
+                            gBS->Stall (100000);
+                            DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage resume %u after unmask/stall\n", (UINT32)Attempt));
+                            CaihongLogIrqState ("resume");
+                            CaihongFlushLog ();
+                            SmcArgs[0] = 1;
+                            SmcArgs[1] = 1;
+                            SmcArgs[2] = Subsys;
+                            SmcArgs[3] = 0;
+                            SmcArgs[4] = 0;
+                            SmcArgs[5] = 0;
+                            CaihongSmcProbe (SmcArgs, SmcOut);
+                            DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage resume %u x0=%lx x1=%lx x2=%lx x3=%lx\n", (UINT32)Attempt, SmcOut[0], SmcOut[1], SmcOut[2], SmcOut[3]));
+                            CaihongFlushLog ();
+                            ScmSt = SmcOut[0];
+                          }
+                        }
+                        CaihongSetDaif (DaifOrig);
                         if (ScmSt != 0) {
                           St = 7;
                         }
