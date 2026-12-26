@@ -35,6 +35,40 @@
 #include <Library/PrintLib.h>
 
 //
+// TEMP diagnostic: issue one raw SMC call without any retry loop.
+// Args[0] = x0 (function id), Args[1..5] = x1..x5.
+//
+STATIC
+VOID
+CaihongSmcProbe (
+  IN UINT64  *Args,
+  OUT UINT64 *Out
+  )
+{
+  register UINT64  X0 __asm__ ("x0") = Args[0];
+  register UINT64  X1 __asm__ ("x1") = Args[1];
+  register UINT64  X2 __asm__ ("x2") = Args[2];
+  register UINT64  X3 __asm__ ("x3") = Args[3];
+  register UINT64  X4 __asm__ ("x4") = Args[4];
+  register UINT64  X5 __asm__ ("x5") = Args[5];
+  UINT64           *Dst = Out;
+
+  __asm__ volatile (
+    "smc #0"
+    : "+r" (X0), "+r" (X1), "+r" (X2), "+r" (X3), "+r" (X4), "+r" (X5)
+    :
+    : "x6", "x7", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16", "x17", "cc", "memory"
+    );
+
+  Dst[0] = X0;
+  Dst[1] = X1;
+  Dst[2] = X2;
+  Dst[3] = X3;
+  Dst[4] = X4;
+  Dst[5] = X5;
+}
+
+//
 // Stop dead on a forbidden UFS access (hardware doorbell write guard).
 // Defined before Pad2UfsHc.h, which calls it.
 //
@@ -499,12 +533,25 @@ PlatformBootManagerAfterConsole ()
                           Pa = *(UINT64 *)Priv;
                           Sz = *(UINT64 *)((UINT8 *)Priv + 8);
                         }
+                        UINT64      SmcArgs[6];
+                        UINT64      SmcOut[6];
                         DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage SCM begin subsys=%u pa=%lx sz=%lx\n", Subsys, Pa, Sz));
                         CaihongFlushLog ();
                         ((VOID (*)(UINT64, UINT64))(PilBase + 0x8cac))(Pa, Sz);
-                        ScmSt = ((UINT64 (*)(VOID *, UINT32, UINT32, UINT32))(PilBase + 0x25b0))(Inst, 0x02000205, 1, Subsys);
-                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage SCM status=%lx\n", ScmSt));
+                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage cache flush done\n"));
                         CaihongFlushLog ();
+                        SmcArgs[0] = 0x42000205ULL;
+                        SmcArgs[1] = 1;
+                        SmcArgs[2] = Subsys;
+                        SmcArgs[3] = 0;
+                        SmcArgs[4] = 0;
+                        SmcArgs[5] = 0;
+                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage raw SMC enter\n"));
+                        CaihongFlushLog ();
+                        CaihongSmcProbe (SmcArgs, SmcOut);
+                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage raw SMC x0=%lx x1=%lx x2=%lx x3=%lx\n", SmcOut[0], SmcOut[1], SmcOut[2], SmcOut[3]));
+                        CaihongFlushLog ();
+                        ScmSt = SmcOut[0];
                         if (ScmSt != 0) {
                           St = 7;
                         }
