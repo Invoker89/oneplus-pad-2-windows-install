@@ -568,6 +568,121 @@ CaihongSmemItem (
   return NULL;
 }
 
+STATIC BOOLEAN
+CaihongSmemAllocPrivate (
+  IN  UINT16  Host1,
+  IN  UINT16  Item,
+  IN  UINT32  Size
+  )
+{
+  UINT64  B = CAIHONG_GLINK_SMEM_BASE;
+  UINT64  Sz = CAIHONG_GLINK_SMEM_SIZE;
+  UINT8   *Pt = (UINT8 *)(UINTN)(B + Sz - 4096);
+  UINT32  I, N = *(volatile UINT32 *)(Pt + 8);
+
+  for (I = 0; (I < N) && (I < 32); I++) {
+    UINT8   *E = Pt + 32 + 48 * I;
+    UINT32  Off = *(volatile UINT32 *)(E + 0);
+    UINT32  PartSize = *(volatile UINT32 *)(E + 4);
+    UINT16  H0 = *(volatile UINT16 *)(E + 12);
+    UINT16  H1 = *(volatile UINT16 *)(E + 14);
+    UINT32  Cacheline = *(volatile UINT32 *)(E + 16);
+    UINT8   *H;
+    UINT32  Magic, HdrSize, FreeUnc, CachedOff, CacheEnd, Aligned;
+    UINT8   *Ent;
+    UINT32  EntOff;
+
+    if ((Off == 0) || (PartSize == 0) || (H0 != 0) || (H1 != Host1)) {
+      continue;
+    }
+    H = (UINT8 *)(UINTN)(B + Off);
+    Magic = *(volatile UINT32 *)H;
+    HdrSize = *(volatile UINT32 *)(H + 8);
+    FreeUnc = *(volatile UINT32 *)(H + 12);
+    CachedOff = *(volatile UINT32 *)(H + 16);
+    DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: SMEM part host0=0 host1=%u off=0x%x size=0x%x cache=%u magic=%08x hdrsize=0x%x free=0x%x cached=0x%x\n",
+      Host1, Off, PartSize, Cacheline, Magic, HdrSize, FreeUnc, CachedOff));
+    if (Magic != 0x54525024U) { // "$PRT"
+      DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: SMEM partition magic mismatch\n"));
+      return FALSE;
+    }
+    if ((FreeUnc < 32) || (FreeUnc > PartSize)) {
+      DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: SMEM free offset invalid\n"));
+      return FALSE;
+    }
+    Ent = H + 32;
+    while ((UINT32)(Ent - H) < FreeUnc) {
+      UINT16  Canary = *(volatile UINT16 *)Ent;
+      UINT16  It = *(volatile UINT16 *)(Ent + 2);
+      UINT32  ESize = *(volatile UINT32 *)(Ent + 4);
+      UINT16  PadHdr = *(volatile UINT16 *)(Ent + 10);
+      if (Canary != 0xA5A5) {
+        DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: SMEM bad canary 0x%x at 0x%x\n", Canary, (UINT32)(Ent - H)));
+        return FALSE;
+      }
+      if (It == Item) {
+        return TRUE;
+      }
+      if (ESize == 0) {
+        return FALSE;
+      }
+      Ent += 16 + PadHdr + ESize;
+    }
+    if ((UINT32)(Ent - H) != FreeUnc) {
+      DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: SMEM walk end 0x%x != free 0x%x\n", (UINT32)(Ent - H), FreeUnc));
+      return FALSE;
+    }
+    Aligned = (Size + 7) & ~7U;
+    CacheEnd = ((CachedOff >= 32) && (CachedOff <= PartSize)) ? CachedOff : PartSize;
+    EntOff = (UINT32)(Ent - H);
+    if ((EntOff + 16 + Aligned) > CacheEnd) {
+      DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: SMEM no space item=%u off=0x%x end=0x%x cached=0x%x\n", Item, EntOff, EntOff + 16 + Aligned, CacheEnd));
+      return FALSE;
+    }
+    *(volatile UINT16 *)(Ent + 0) = 0xA5A5;
+    *(volatile UINT16 *)(Ent + 2) = Item;
+    *(volatile UINT32 *)(Ent + 4) = Aligned;
+    *(volatile UINT16 *)(Ent + 8) = 0;
+    *(volatile UINT16 *)(Ent + 10) = 0;
+    *(volatile UINT32 *)(Ent + 12) = 0;
+    MemoryFence ();
+    *(volatile UINT32 *)(H + 12) = FreeUnc + 16 + Aligned;
+    MemoryFence ();
+    DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: SMEM allocated item=%u size=0x%x off=0x%x\n", Item, Aligned, EntOff));
+    return TRUE;
+  }
+  return FALSE;
+}
+
+STATIC UINT8 *
+CaihongSmemItemOrAlloc (
+  IN  UINT16  Host1,
+  IN  UINT16  Item,
+  IN  UINT32  Size,
+  OUT UINT32  *OutSize
+  )
+{
+  UINT8  *P;
+  UINT32  Sz = 0;
+
+  P = CaihongSmemItem (Host1, Item, &Sz);
+  if (P != NULL) {
+    if (OutSize != NULL) {
+      *OutSize = Sz;
+    }
+    return P;
+  }
+  DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: SMEM item %u missing, allocating size 0x%x\n", Item, Size));
+  if (!CaihongSmemAllocPrivate (Host1, Item, Size)) {
+    return NULL;
+  }
+  P = CaihongSmemItem (Host1, Item, &Sz);
+  if ((P != NULL) && (OutSize != NULL)) {
+    *OutSize = Sz;
+  }
+  return P;
+}
+
 STATIC UINT8
 CaihongGlinkRxByte (
   IN UINT32  Off
@@ -1037,9 +1152,9 @@ CaihongGlinkInit (
   UINTN   Ch;
 
   ZeroMem (mCaihongGlinkCh, sizeof (mCaihongGlinkCh));
-  mCaihongGlinkD = (volatile UINT32 *)CaihongSmemItem (2, 478, &SzD);
-  mCaihongGlinkTx = (volatile UINT8 *)CaihongSmemItem (2, 479, &SzTx);
-  mCaihongGlinkRx = (volatile UINT8 *)CaihongSmemItem (2, 480, &SzRx);
+  mCaihongGlinkD = (volatile UINT32 *)CaihongSmemItemOrAlloc (2, 478, 32, &SzD);
+  mCaihongGlinkTx = (volatile UINT8 *)CaihongSmemItemOrAlloc (2, 479, CAIHONG_GLINK_RING_SIZE, &SzTx);
+  mCaihongGlinkRx = (volatile UINT8 *)CaihongSmemItemOrAlloc (2, 480, CAIHONG_GLINK_RING_SIZE, &SzRx);
   DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: SMEM D=%p sz=0x%x Tx=%p sz=0x%x Rx=%p sz=0x%x\n",
     (VOID *)mCaihongGlinkD, SzD, (VOID *)mCaihongGlinkTx, SzTx, (VOID *)mCaihongGlinkRx, SzRx));
   CaihongFlushLog ();
@@ -1304,6 +1419,30 @@ CaihongMiniGlinkHost (
 }
 
 
+STATIC BOOLEAN
+CaihongImageContainsAscii (
+  IN EFI_LOADED_IMAGE_PROTOCOL  *Img,
+  IN CONST CHAR8                *Needle,
+  IN UINTN                      NeedleLen
+  )
+{
+  UINT8   *Base;
+  UINTN   Size, I;
+
+  if ((Img == NULL) || (Img->ImageBase == NULL) || (Img->ImageSize < NeedleLen)) {
+    return FALSE;
+  }
+  Base = (UINT8 *)Img->ImageBase;
+  Size = (UINTN)Img->ImageSize;
+  for (I = 0; I + NeedleLen <= Size; I++) {
+    if ((Base[I] == (UINT8)Needle[0]) &&
+        (CompareMem (Base + I, Needle, NeedleLen) == 0)) {
+      return TRUE;
+    }
+  }
+  return FALSE;
+}
+
 VOID
 EFIAPI
 PlatformBootManagerAfterConsole ()
@@ -1327,12 +1466,17 @@ PlatformBootManagerAfterConsole ()
         if (!EFI_ERROR (gBS->HandleProtocol (ImgHandles[Ii], &gEfiLoadedImageProtocolGuid, (VOID **)&Img)) && (Img != NULL) && (Img->FilePath != NULL)) {
           Path = ConvertDevicePathToText (Img->FilePath, TRUE, FALSE);
         }
-        if ((Path != NULL) && ((StrStr (Path, L"4BCE7F36-428E-4393-99E3-7E0844404DBA") != NULL) || (StrStr (Path, L"4bce7f36-428e-4393-99e3-7e0844404dba") != NULL) || (StrStr (Path, L"QcomChargerDxeLA") != NULL))) {
+        {
+          BOOLEAN  ScanMatch = CaihongImageContainsAscii (Img, "ChargerLibTarget_GetBatteryCellType", sizeof ("ChargerLibTarget_GetBatteryCellType") - 1);
+          if (((Path != NULL) &&
+               ((StrStr (Path, L"4BCE7F36-428E-4393-99E3-7E0844404DBA") != NULL) ||
+                (StrStr (Path, L"4bce7f36-428e-4393-99e3-7e0844404dba") != NULL) ||
+                (StrStr (Path, L"QcomChargerDxeLA") != NULL))) || ScanMatch) {
           UINT8       *Base = (UINT8 *)Img->ImageBase;
           VOID        *SetOsFn = Base + 0x10a88;
           VOID        *MountFn = Base + 0xaa64;
           EFI_STATUS  St1 = EFI_NOT_READY, St2 = EFI_NOT_READY;
-          DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: base=%p path=%s\n", Base, Path));
+          DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: base=%p path=%s scan=%u\n", Base, Path != NULL ? Path : L"<scan>", (UINT32)ScanMatch));
           CaihongFlushLog ();
           St1 = ((EFI_STATUS (*)(UINT32))SetOsFn)(0);
           DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: SetOS(0) -> %r\n", St1));
@@ -1651,6 +1795,7 @@ PlatformBootManagerAfterConsole ()
               }
             }
           }
+        }
         }
         if (Path != NULL) {
           FreePool (Path);
