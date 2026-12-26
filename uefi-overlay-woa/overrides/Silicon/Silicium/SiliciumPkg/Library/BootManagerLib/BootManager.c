@@ -1436,26 +1436,6 @@ PlatformBootManagerAfterConsole ()
     EFI_STATUS  ImgSt = gBS->LocateHandleBuffer (ByProtocol, &gEfiLoadedImageProtocolGuid, NULL, &ImgCount, &ImgHandles);
     DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: img locate=%r n=%d\n", ImgSt, (UINT32)ImgCount));
     if (!EFI_ERROR (ImgSt) && (ImgHandles != NULL)) {
-      for (UINTN Ii = 0; Ii < ImgCount; Ii++) {
-        EFI_LOADED_IMAGE_PROTOCOL  *Img = NULL;
-        CHAR16                     *Path = NULL;
-        if (!EFI_ERROR (gBS->HandleProtocol (ImgHandles[Ii], &gEfiLoadedImageProtocolGuid, (VOID **)&Img)) && (Img != NULL) && (Img->FilePath != NULL)) {
-          Path = ConvertDevicePathToText (Img->FilePath, TRUE, FALSE);
-        }
-        if ((Path != NULL) && ((StrStr (Path, L"4BCE7F36-428E-4393-99E3-7E0844404DBA") != NULL) || (StrStr (Path, L"4bce7f36-428e-4393-99e3-7e0844404dba") != NULL) || (StrStr (Path, L"QcomChargerDxeLA") != NULL))) {
-          UINT8       *Base = (UINT8 *)Img->ImageBase;
-          VOID        *SetOsFn = Base + 0x10a88;
-          VOID        *MountFn = Base + 0xaa64;
-          EFI_STATUS  St1 = EFI_NOT_READY, St2 = EFI_NOT_READY;
-          DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: base=%p path=%s\n", Base, Path));
-          CaihongFlushLog ();
-          St1 = ((EFI_STATUS (*)(UINT32))SetOsFn)(0);
-          DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: SetOS(0) -> %r\n", St1));
-          CaihongFlushLog ();
-          St2 = ((EFI_STATUS (*)(CHAR16 *))MountFn)(L"modem_a");
-          DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: MountFatPartition(modem_a) -> %r\n", St2));
-          CaihongFlushLog ();
-          if (!EFI_ERROR (St2)) {
             EFI_GUID    PilGuid = { 0x1f4f1da3, 0x4d8d, 0x4894, { 0xba, 0x2a, 0x13, 0xd3, 0x20, 0x7f, 0x97, 0x39 } };
             VOID        *PilProto = NULL;
             EFI_STATUS  PilLoc = gBS->LocateProtocol (&PilGuid, NULL, &PilProto);
@@ -1713,13 +1693,6 @@ PlatformBootManagerAfterConsole ()
                 CaihongMiniGlinkHost ();
                 CaihongFlushLog ();
               }
-            }
-          }
-        }
-        if (Path != NULL) {
-          FreePool (Path);
-        }
-      }
       FreePool (ImgHandles);
     }
   }

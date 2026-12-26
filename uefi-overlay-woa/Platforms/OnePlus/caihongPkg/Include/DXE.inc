@@ -85,9 +85,9 @@
   INF Binaries/giulia/QcomPkg/Drivers/ChargerExDxe/ChargerExDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/Smp2pDxe/Smp2pDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/SSRDxe/SSRDxe.inf
-  # TEMP mini-glink: GLinkDxe disabled (use BootManager mini-glink+UCSI); keep PmicGlinkDxe so QcomChargerDxeLA starts
+  # TEMP mini-glink: GLinkDxe and PmicGlinkDxe disabled (use BootManager mini-glink+UCSI)
   # INF Binaries/giulia/QcomPkg/Drivers/GLinkDxe/GLinkDxe.inf
-  INF Binaries/giulia/QcomPkg/Drivers/PmicGlinkDxe/PmicGlinkDxe.inf
+  # INF Binaries/giulia/QcomPkg/Drivers/PmicGlinkDxe/PmicGlinkDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/QcomChargerDxe/QcomChargerDxeLA.inf
   INF Binaries/giulia/QcomPkg/Drivers/UsbPwrCtrlDxe/UsbPwrCtrlDxe.inf
   INF Binaries/giulia/QcomPkg/Drivers/TsensDxe/TsensDxe.inf
