@@ -724,9 +724,58 @@ PlatformBootManagerAfterConsole ()
               DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: PIL FULL_ADSP -> %r\n", PilSt));
               CaihongFlushLog ();
               if (!EFI_ERROR (PilSt)) {
+                EFI_GUID    PmicGuid = { 0x7429eb07, 0xf2e3, 0x4a6b, { 0xaa, 0x96, 0xc9, 0x09, 0xcd, 0x95, 0x6e, 0xf7 } };
+                VOID        *Pmic = NULL;
+                EFI_STATUS  PmicLoc;
                 gBS->Stall (3000000);
                 DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: stall after PIL done\n"));
                 CaihongFlushLog ();
+                PmicLoc = gBS->LocateProtocol (&PmicGuid, NULL, &Pmic);
+                DEBUG ((DEBUG_ERROR, "CAIHONG GLINK: locate=%r iface=%p\n", PmicLoc, Pmic));
+                CaihongFlushLog ();
+                if (!EFI_ERROR (PmicLoc) && (Pmic != NULL)) {
+                  UINT64  Rev = *(UINT64 *)Pmic;
+                  UINTN   ConnectOff = 0;
+                  UINTN   StatusOff  = 0;
+                  VOID    *ConnectFn = NULL;
+                  VOID    *StatusFn  = NULL;
+                  UINTN   Cr = MAX_UINTN;
+                  if (Rev >= 0x00010007ULL) {
+                    ConnectOff = 0x40;
+                    StatusOff  = 0x48;
+                  } else if (Rev == 0x00010001ULL) {
+                    ConnectOff = 0x30;
+                    StatusOff  = 0x38;
+                  }
+                  DEBUG ((DEBUG_ERROR, "CAIHONG GLINK: rev=%lx connectOff=%x statusOff=%x\n", Rev, (UINT32)ConnectOff, (UINT32)StatusOff));
+                  CaihongFlushLog ();
+                  if (ConnectOff != 0) {
+                    ConnectFn = *(VOID **)((UINT8 *)Pmic + ConnectOff);
+                  }
+                  if (StatusOff != 0) {
+                    StatusFn = *(VOID **)((UINT8 *)Pmic + StatusOff);
+                  }
+                  if (ConnectFn != NULL) {
+                    DEBUG ((DEBUG_ERROR, "CAIHONG GLINK: Connect enter fn=%p\n", ConnectFn));
+                    CaihongFlushLog ();
+                    Cr = ((UINTN (*)(VOID))ConnectFn)();
+                    DEBUG ((DEBUG_ERROR, "CAIHONG GLINK: Connect -> %lx\n", Cr));
+                    CaihongFlushLog ();
+                  }
+                  if (StatusFn != NULL) {
+                    for (UINTN Gi = 0; Gi < 20; Gi++) {
+                      UINT8   Open = 0xEE;
+                      UINTN   Sr;
+                      gBS->Stall (1000000);
+                      Sr = ((UINTN (*)(UINT8 *))StatusFn)(&Open);
+                      DEBUG ((DEBUG_ERROR, "CAIHONG GLINK: status %u -> %lx open=%u\n", (UINT32)Gi, Sr, Open));
+                      CaihongFlushLog ();
+                      if ((Sr == 0) && (Open == 1)) {
+                        break;
+                      }
+                    }
+                  }
+                }
               }
             }
           }
