@@ -1693,6 +1693,7 @@ PlatformBootManagerAfterConsole ()
                 CaihongMiniGlinkHost ();
                 CaihongFlushLog ();
               }
+            }
       FreePool (ImgHandles);
     }
   }
