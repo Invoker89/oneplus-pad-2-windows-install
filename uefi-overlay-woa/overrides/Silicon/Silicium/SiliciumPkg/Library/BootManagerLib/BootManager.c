@@ -394,6 +394,7 @@ PlatformBootManagerAfterConsole ()
             if (!EFI_ERROR (PilLoc) && (PilProto != NULL)) {
               VOID        *PilLoad = *(VOID **)((UINT8 *)PilProto + 8);
               EFI_STATUS  PilSt = EFI_NOT_READY;
+              BOOLEAN     ManualTried = FALSE;
               UINT8       *PilBase = NULL;
               for (UINTN Pi = 0; Pi < ImgCount; Pi++) {
                 EFI_LOADED_IMAGE_PROTOCOL  *PImg = NULL;
@@ -410,23 +411,75 @@ PlatformBootManagerAfterConsole ()
                 VOID    *DtbCtx = ((VOID *(*)(CHAR16 *))(PilBase + 0x4294))(L"FULL_ADSP_DTB");
                 VOID    *AdspCtx;
                 UINT32  R;
+                UINT32  DtbSt = 0xFFFFFFFF;
                 DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: Find DTB ctx=%p\n", DtbCtx));
                 CaihongFlushLog ();
                 if (DtbCtx != NULL) {
-                  R = ((UINT32 (*)(VOID *))(PilBase + 0x1880))(DtbCtx);
-                  DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: Load DTB status=%x\n", R));
+                  DtbSt = ((UINT32 (*)(VOID *))(PilBase + 0x1880))(DtbCtx);
+                  DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: Load DTB status=%x\n", DtbSt));
                   CaihongFlushLog ();
                 }
                 AdspCtx = ((VOID *(*)(CHAR16 *))(PilBase + 0x4294))(L"FULL_ADSP");
                 DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: Find ADSP ctx=%p\n", AdspCtx));
                 CaihongFlushLog ();
-                if (AdspCtx != NULL) {
-                  R = ((UINT32 (*)(VOID *))(PilBase + 0x1880))(AdspCtx);
-                  DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: Load ADSP status=%x\n", R));
+                if ((AdspCtx != NULL) && (DtbSt == 0)) {
+                  VOID    *Inst = NULL;
+                  UINT32  St;
+                  UINT32  CallOffs[7] = { 0x08, 0x10, 0x18, 0x20, 0x28, 0x30, 0x38 };
+                  ManualTried = TRUE;
+                  St = ((UINT32 (*)(VOID *, VOID **))(PilBase + 0x4038))(AdspCtx, &Inst);
+                  DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: Create ADSP inst status=%x inst=%p\n", St, Inst));
                   CaihongFlushLog ();
+                  if ((St == 0) && (Inst != NULL)) {
+                    VOID    *Cfg  = *(VOID **)Inst;
+                    VOID    *Priv = *((VOID **)Inst + 1);
+                    UINT32  Type = *(UINT32 *)((UINT8 *)Cfg + 8);
+                    UINT8   *Vt  = NULL;
+                    if (Type == 1) {
+                      Vt = PilBase + 0x13150;
+                    } else if (Type == 3) {
+                      Vt = PilBase + 0x13108;
+                    } else if (Type == 2) {
+                      Vt = PilBase + 0x130c0;
+                    }
+                    DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: Cfg=%p Priv=%p Type=%u Vt=%p\n", Cfg, Priv, Type, Vt));
+                    CaihongFlushLog ();
+                    St = ((UINT32 (*)(CHAR16 *))(PilBase + 0x4fe0))(L"FULL_ADSP");
+                    DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: InitFull ADSP status=%x\n", St));
+                    CaihongFlushLog ();
+                    if ((St == 0) && (Vt != NULL)) {
+                      for (UINTN Si = 0; Si < 7; Si++) {
+                        VOID    *Fn = *(VOID **)(Vt + CallOffs[Si]);
+                        UINT32  StepSt;
+                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: Call +%x fn=%p\n", CallOffs[Si], Fn));
+                        CaihongFlushLog ();
+                        if (Fn == NULL) {
+                          St = 0;
+                          continue;
+                        }
+                        StepSt = ((UINT32 (*)(VOID *))Fn)(Inst);
+                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: Call +%x status=%x\n", CallOffs[Si], StepSt));
+                        CaihongFlushLog ();
+                        St = StepSt;
+                        if (St != 0) {
+                          break;
+                        }
+                      }
+                    }
+                    if (St == 0) {
+                      if (Priv != NULL) {
+                        *(UINT32 *)((UINT8 *)Priv + 0x2c) = 1;
+                      }
+                      PilSt = EFI_SUCCESS;
+                      DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: manual ADSP OK\n"));
+                      CaihongFlushLog ();
+                    } else {
+                      PilSt = EFI_DEVICE_ERROR;
+                    }
+                  }
                 }
               }
-              if (PilLoad != NULL) {
+              if ((PilLoad != NULL) && !ManualTried) {
                 PilSt = ((EFI_STATUS (*)(CHAR16 *))PilLoad)(L"FULL_ADSP");
               }
               DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: PIL FULL_ADSP -> %r\n", PilSt));
