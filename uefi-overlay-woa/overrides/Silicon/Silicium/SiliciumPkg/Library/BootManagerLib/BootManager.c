@@ -424,7 +424,7 @@ PlatformBootManagerAfterConsole ()
                 if ((AdspCtx != NULL) && (DtbSt == 0)) {
                   VOID    *Inst = NULL;
                   UINT32  St;
-                  UINT32  CallOffs[7] = { 0x08, 0x10, 0x18, 0x20, 0x28, 0x30, 0x38 };
+                  UINT32  CallOffs[5] = { 0x08, 0x10, 0x18, 0x20, 0x28 };
                   ManualTried = TRUE;
                   St = ((UINT32 (*)(VOID *, VOID **))(PilBase + 0x4038))(AdspCtx, &Inst);
                   DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: Create ADSP inst status=%x inst=%p\n", St, Inst));
@@ -447,7 +447,7 @@ PlatformBootManagerAfterConsole ()
                     DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: InitFull ADSP status=%x\n", St));
                     CaihongFlushLog ();
                     if ((St == 0) && (Vt != NULL)) {
-                      for (UINTN Si = 0; Si < 7; Si++) {
+                      for (UINTN Si = 0; Si < 5; Si++) {
                         VOID    *Fn = *(VOID **)(Vt + CallOffs[Si]);
                         UINT32  StepSt;
                         DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: Call +%x fn=%p\n", CallOffs[Si], Fn));
@@ -463,6 +463,73 @@ PlatformBootManagerAfterConsole ()
                         if (St != 0) {
                           break;
                         }
+                      }
+                    }
+                    if ((St == 0) && (Vt != NULL)) {
+                      EFI_GUID    ProxyGuid = { 0x36fe27e1, 0x33e9, 0x45ad, { 0x98, 0xda, 0xc8, 0x84, 0x38, 0xca, 0x88, 0x16 } };
+                      VOID        *Proxy = NULL;
+                      EFI_STATUS  ProxyLoc;
+                      VOID        *EvFn = NULL;
+                      UINT32      EvSt = 0;
+                      UINT32      Subsys = 0;
+                      UINT64      Pa = 0;
+                      UINT64      Sz = 0;
+                      UINT64      ScmSt = 0;
+                      DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage proxy locate begin\n"));
+                      CaihongFlushLog ();
+                      ProxyLoc = gBS->LocateProtocol (&ProxyGuid, NULL, &Proxy);
+                      DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage proxy locate=%r iface=%p\n", ProxyLoc, Proxy));
+                      CaihongFlushLog ();
+                      if (!EFI_ERROR (ProxyLoc) && (Proxy != NULL)) {
+                        EvFn = *(VOID **)((UINT8 *)Proxy + 8);
+                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage proxy ev1 enter fn=%p\n", EvFn));
+                        CaihongFlushLog ();
+                        if (EvFn != NULL) {
+                          EvSt = ((UINT32 (*)(UINT32, VOID *))EvFn)(1, NULL);
+                        }
+                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage proxy ev1 status=%x\n", EvSt));
+                        CaihongFlushLog ();
+                        if (EvSt != 0) {
+                          St = 7;
+                        }
+                      }
+                      if (St == 0) {
+                        Subsys = *(UINT32 *)((UINT8 *)Cfg + 0xec);
+                        if (Priv != NULL) {
+                          Pa = *(UINT64 *)Priv;
+                          Sz = *(UINT64 *)((UINT8 *)Priv + 8);
+                        }
+                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage SCM begin subsys=%u pa=%lx sz=%lx\n", Subsys, Pa, Sz));
+                        CaihongFlushLog ();
+                        ((VOID (*)(UINT64, UINT64))(PilBase + 0x8cac))(Pa, Sz);
+                        ScmSt = ((UINT64 (*)(VOID *, UINT32, UINT32, UINT32))(PilBase + 0x25b0))(Inst, 0x02000205, 1, Subsys);
+                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage SCM status=%lx\n", ScmSt));
+                        CaihongFlushLog ();
+                        if (ScmSt != 0) {
+                          St = 7;
+                        }
+                      }
+                      if (St == 0) {
+                        if (EvFn != NULL) {
+                          EvSt = ((UINT32 (*)(UINT32, VOID *))EvFn)(2, NULL);
+                          DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage proxy ev2 status=%x\n", EvSt));
+                          CaihongFlushLog ();
+                          if (EvSt != 0) {
+                            St = 7;
+                          }
+                        }
+                      }
+                      if (St == 0) {
+                        VOID    *PostFn = *(VOID **)(Vt + 0x38);
+                        UINT32  PostSt = 0;
+                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage PostLoad enter fn=%p\n", PostFn));
+                        CaihongFlushLog ();
+                        if (PostFn != NULL) {
+                          PostSt = ((UINT32 (*)(VOID *))PostFn)(Inst);
+                        }
+                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage PostLoad status=%x\n", PostSt));
+                        CaihongFlushLog ();
+                        St = PostSt;
                       }
                     }
                     if (St == 0) {
