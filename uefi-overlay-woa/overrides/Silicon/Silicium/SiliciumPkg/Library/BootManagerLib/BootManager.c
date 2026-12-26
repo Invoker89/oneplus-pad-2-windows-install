@@ -359,6 +359,7 @@ PlatformBootManagerAfterConsole ()
   (VOID)Status;
 
   DEBUG ((DEBUG_ERROR, "CAIHONG_BDS: AfterConsole enter\n"));
+  CaihongFlushLog ();
   {
     EFI_GUID    UsbCfgGuid = { 0xe722b03f, 0xb250, 0x42ce, { 0x8e, 0xbd, 0x5b, 0xd5, 0x18, 0x12, 0xd0, 0x37 } };
     EFI_HANDLE  *UsbCfgHandles = NULL;
@@ -490,6 +491,7 @@ PlatformBootManagerAfterConsole ()
                           if (SokFn != NULL) SokSt1 = ((EFI_STATUS (*)(UINT32, UINT32 *))SokFn)(0, &Sok1);
                           if (TcFn != NULL) TcSt = ((EFI_STATUS (*)(UINT32, UINT32 *))TcFn)(0, &Tc);
                           DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: Pwr pre vd=%r/%08x sok=%r/%08x tc=%r st=%08x\n", VdSt1, Vd1, SokSt1, Sok1, TcSt, Tc));
+                          CaihongFlushLog ();
                           if (CurFn != NULL) {
                             CurSt = ((EFI_STATUS (*)(UINT32, UINT32))CurFn)(0, 1500);
                           }
@@ -502,6 +504,7 @@ PlatformBootManagerAfterConsole ()
                             if (VdFn != NULL) VdSt2 = ((EFI_STATUS (*)(UINT32, UINT32 *))VdFn)(0, &Vd2);
                             if (SokFn != NULL) SokSt2 = ((EFI_STATUS (*)(UINT32, UINT32 *))SokFn)(0, &Sok2);
                             DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: UsbPwrCtrl SetSrcMax(1500)=%r SetVbusEn(1)=%r proto=%08x post vd=%r/%08x sok=%r/%08x\n", CurSt, VbSt2, (UINT32)(UINTN)PwrProto, VdSt2, Vd2, SokSt2, Sok2));
+                            CaihongFlushLog ();
                           }
                           {
                             UINT32  *Cfg = (UINT32 *)((UINT8 *)PwrProto + 0xA8);
@@ -515,6 +518,7 @@ PlatformBootManagerAfterConsole ()
                               Cfg[0x20], Cfg[0x21], Cfg[0x22], Cfg[0x23], Cfg[0x24], Cfg[0x25], Cfg[0x26], Cfg[0x27]));
                             DEBUG ((DEBUG_ERROR, "CAIHONG USBCFG: PwrCfg w[0xa0..0xbc]=%08x %08x %08x %08x %08x %08x %08x %08x\n",
                               Cfg[0x28], Cfg[0x29], Cfg[0x2a], Cfg[0x2b], Cfg[0x2c], Cfg[0x2d], Cfg[0x2e], Cfg[0x2f]));
+                            CaihongFlushLog ();
                           }
                         }
                         FreePool (PwrHandles);
