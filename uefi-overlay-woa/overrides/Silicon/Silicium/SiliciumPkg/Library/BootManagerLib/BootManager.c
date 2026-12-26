@@ -373,17 +373,38 @@ PlatformBootManagerAfterConsole ()
           Path = ConvertDevicePathToText (Img->FilePath, TRUE, FALSE);
         }
         if ((Path != NULL) && ((StrStr (Path, L"4BCE7F36-428E-4393-99E3-7E0844404DBA") != NULL) || (StrStr (Path, L"4bce7f36-428e-4393-99e3-7e0844404dba") != NULL) || (StrStr (Path, L"QcomChargerDxeLA") != NULL))) {
-          VOID        *LoadFw = (VOID *)((UINT8 *)Img->ImageBase + 0x13f3c);
-          EFI_STATUS  LfSt = EFI_NOT_READY;
-          DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: base=%p fn=%p path=%s\n", Img->ImageBase, LoadFw, Path));
+          UINT8       *Base = (UINT8 *)Img->ImageBase;
+          VOID        *SetOsFn = Base + 0x10a88;
+          VOID        *MountFn = Base + 0xaa64;
+          EFI_STATUS  St1 = EFI_NOT_READY, St2 = EFI_NOT_READY;
+          DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: base=%p path=%s\n", Base, Path));
           CaihongFlushLog ();
-          LfSt = ((EFI_STATUS (*)(VOID))LoadFw)();
-          DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: LoadChargerFW -> %r\n", LfSt));
+          St1 = ((EFI_STATUS (*)(UINT32))SetOsFn)(0);
+          DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: SetOS(0) -> %r\n", St1));
           CaihongFlushLog ();
-          if (!EFI_ERROR (LfSt)) {
-            gBS->Stall (3000000);
-            DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: stall after LoadChargerFW done\n"));
+          St2 = ((EFI_STATUS (*)(CHAR16 *))MountFn)(L"modem_a");
+          DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: MountFatPartition(modem_a) -> %r\n", St2));
+          CaihongFlushLog ();
+          if (!EFI_ERROR (St2)) {
+            EFI_GUID    PilGuid = { 0x1f4f1da3, 0x4d8d, 0x4894, { 0xba, 0x2a, 0x13, 0xd3, 0x20, 0x7f, 0x97, 0x39 } };
+            VOID        *PilProto = NULL;
+            EFI_STATUS  PilLoc = gBS->LocateProtocol (&PilGuid, NULL, &PilProto);
+            DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: PIL locate=%r proto=%p\n", PilLoc, PilProto));
             CaihongFlushLog ();
+            if (!EFI_ERROR (PilLoc) && (PilProto != NULL)) {
+              VOID        *PilLoad = *(VOID **)((UINT8 *)PilProto + 8);
+              EFI_STATUS  PilSt = EFI_NOT_READY;
+              if (PilLoad != NULL) {
+                PilSt = ((EFI_STATUS (*)(CHAR16 *))PilLoad)(L"FULL_ADSP");
+              }
+              DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: PIL FULL_ADSP -> %r\n", PilSt));
+              CaihongFlushLog ();
+              if (!EFI_ERROR (PilSt)) {
+                gBS->Stall (3000000);
+                DEBUG ((DEBUG_ERROR, "CAIHONG CHGFW: stall after PIL done\n"));
+                CaihongFlushLog ();
+              }
+            }
           }
         }
         if (Path != NULL) {
