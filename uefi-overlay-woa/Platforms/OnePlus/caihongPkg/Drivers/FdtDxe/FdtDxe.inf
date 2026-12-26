@@ -20,14 +20,20 @@
 
 [LibraryClasses]
   BaseLib
+  BaseMemoryLib
   DebugLib
   HobLib
+  MemoryAllocationLib
   UefiBootServicesTableLib
   UefiDriverEntryPoint
+
+[Protocols]
+  gEfiSimpleFileSystemProtocolGuid
 
 [Guids]
   gFdtHobGuid
   gFdtTableGuid
+  gEfiFileSystemInfoGuid
 
 [Depex]
   TRUE

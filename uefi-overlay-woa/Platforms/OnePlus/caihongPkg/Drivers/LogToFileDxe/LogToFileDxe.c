@@ -195,10 +195,9 @@ LogToFileDxeInitialize (
   IN EFI_SYSTEM_TABLE  *SystemTable
   )
 {
-  EFI_EVENT   ReadyToBootEvent = NULL;
-  EFI_EVENT   ExitBootServicesEvent = NULL;
-  EFI_EVENT   TimerEvent = NULL;
-  EFI_STATUS  Status;
+  EFI_EVENT  ReadyToBootEvent = NULL;
+  EFI_EVENT  ExitBootServicesEvent = NULL;
+  EFI_EVENT  TimerEvent = NULL;
 
   FlushLogToFile ();
 
@@ -218,17 +217,15 @@ LogToFileDxeInitialize (
          &ExitBootServicesEvent
          );
 
-  // TEMP debug: 1 Hz flush at TPL_APPLICATION to locate the GLinkDxe/FdtDxe hang.
-  Status = gBS->CreateEvent (
-                   EVT_TIMER | EVT_NOTIFY_SIGNAL,
-                   TPL_APPLICATION,
-                   OnTimerTick,
-                   NULL,
-                   &TimerEvent
-                   );
-  if (!EFI_ERROR (Status) && (TimerEvent != NULL)) {
-    gBS->SetTimer (TimerEvent, TimerPeriodic, 1000000);
-  }
+  gBS->CreateEvent (
+         EVT_TIMER | EVT_NOTIFY_SIGNAL,
+         TPL_CALLBACK,
+         OnTimerTick,
+         NULL,
+         &TimerEvent
+         );
+  // TEMP debug: periodic flush to locate DXE/BDS hang
+  // TEMP: timer disabled (TPL_CALLBACK disk I/O causes random hangs); rely on markers/ReadyToBoot
 
   // TEMP debug: give storage time to enumerate, then flush before later drivers
   // (ClockDxe etc) can crash the system.
