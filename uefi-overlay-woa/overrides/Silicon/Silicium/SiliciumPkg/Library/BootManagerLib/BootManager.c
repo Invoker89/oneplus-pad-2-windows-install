@@ -359,6 +359,28 @@ PlatformBootManagerAfterConsole ()
   (VOID)Status;
 
   DEBUG ((DEBUG_ERROR, "CAIHONG_BDS: AfterConsole enter\n"));
+  CaihongFlushLog ();
+  {
+    EFI_GUID    PilGuid = { 0x1f4f1da3, 0x4d8d, 0x4894, { 0xba, 0x2a, 0x13, 0xd3, 0x20, 0x7f, 0x97, 0x39 } };
+    VOID        *PilProto = NULL;
+    EFI_STATUS  PilLoc = gBS->LocateProtocol (&PilGuid, NULL, &PilProto);
+    DEBUG ((DEBUG_ERROR, "CAIHONG AOSPIL: locate=%r proto=%p\n", PilLoc, PilProto));
+    if (!EFI_ERROR (PilLoc) && (PilProto != NULL)) {
+      VOID        *PilLoad = *(VOID **)((UINT8 *)PilProto + 8);
+      EFI_STATUS  PilSt = EFI_NOT_READY;
+      CaihongFlushLog ();
+      if (PilLoad != NULL) {
+        PilSt = ((EFI_STATUS (*)(CHAR16 *))PilLoad)(L"FULL_ADSP");
+      }
+      DEBUG ((DEBUG_ERROR, "CAIHONG AOSPIL: load FULL_ADSP fn=%p -> %r\n", PilLoad, PilSt));
+      CaihongFlushLog ();
+      if (!EFI_ERROR (PilSt)) {
+        gBS->Stall (3000000);
+        DEBUG ((DEBUG_ERROR, "CAIHONG AOSPIL: stall after load done\n"));
+        CaihongFlushLog ();
+      }
+    }
+  }
   {
     EFI_GUID    UsbCfgGuid = { 0xe722b03f, 0xb250, 0x42ce, { 0x8e, 0xbd, 0x5b, 0xd5, 0x18, 0x12, 0xd0, 0x37 } };
     EFI_HANDLE  *UsbCfgHandles = NULL;
