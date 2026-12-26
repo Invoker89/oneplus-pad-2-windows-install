@@ -410,7 +410,6 @@ PlatformBootManagerAfterConsole ()
               if (PilBase != NULL) {
                 VOID    *DtbCtx = ((VOID *(*)(CHAR16 *))(PilBase + 0x4294))(L"FULL_ADSP_DTB");
                 VOID    *AdspCtx;
-                UINT32  R;
                 UINT32  DtbSt = 0xFFFFFFFF;
                 DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: Find DTB ctx=%p\n", DtbCtx));
                 CaihongFlushLog ();
