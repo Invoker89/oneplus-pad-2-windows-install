@@ -394,6 +394,38 @@ PlatformBootManagerAfterConsole ()
             if (!EFI_ERROR (PilLoc) && (PilProto != NULL)) {
               VOID        *PilLoad = *(VOID **)((UINT8 *)PilProto + 8);
               EFI_STATUS  PilSt = EFI_NOT_READY;
+              UINT8       *PilBase = NULL;
+              for (UINTN Pi = 0; Pi < ImgCount; Pi++) {
+                EFI_LOADED_IMAGE_PROTOCOL  *PImg = NULL;
+                if (!EFI_ERROR (gBS->HandleProtocol (ImgHandles[Pi], &gEfiLoadedImageProtocolGuid, (VOID **)&PImg)) && (PImg != NULL)) {
+                  if (((UINT8 *)PilProto >= (UINT8 *)PImg->ImageBase) && ((UINT8 *)PilProto < (UINT8 *)PImg->ImageBase + PImg->ImageSize)) {
+                    PilBase = (UINT8 *)PImg->ImageBase;
+                    break;
+                  }
+                }
+              }
+              DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: base=%p proto=%p\n", PilBase, PilProto));
+              CaihongFlushLog ();
+              if (PilBase != NULL) {
+                VOID    *DtbCtx = ((VOID *(*)(CHAR16 *))(PilBase + 0x4294))(L"FULL_ADSP_DTB");
+                VOID    *AdspCtx;
+                UINT32  R;
+                DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: Find DTB ctx=%p\n", DtbCtx));
+                CaihongFlushLog ();
+                if (DtbCtx != NULL) {
+                  R = ((UINT32 (*)(VOID *))(PilBase + 0x1880))(DtbCtx);
+                  DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: Load DTB status=%x\n", R));
+                  CaihongFlushLog ();
+                }
+                AdspCtx = ((VOID *(*)(CHAR16 *))(PilBase + 0x4294))(L"FULL_ADSP");
+                DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: Find ADSP ctx=%p\n", AdspCtx));
+                CaihongFlushLog ();
+                if (AdspCtx != NULL) {
+                  R = ((UINT32 (*)(VOID *))(PilBase + 0x1880))(AdspCtx);
+                  DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: Load ADSP status=%x\n", R));
+                  CaihongFlushLog ();
+                }
+              }
               if (PilLoad != NULL) {
                 PilSt = ((EFI_STATUS (*)(CHAR16 *))PilLoad)(L"FULL_ADSP");
               }
