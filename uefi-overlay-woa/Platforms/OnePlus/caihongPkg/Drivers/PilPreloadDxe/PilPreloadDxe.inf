@@ -1,0 +1,38 @@
+## @file
+#  TEMP debug: preload FULL_ADSP via PILDxe before GLinkDxe starts.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = PilPreloadDxe
+  FILE_GUID                      = 3B8C1D52-6E4F-4A71-9C2D-5E8F1A7B4C96
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = PilPreloadDxeInitialize
+
+[Sources]
+  PilPreloadDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  MemoryAllocationLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Protocols]
+  gEfiLoadedImageProtocolGuid
+  gEfiSimpleFileSystemProtocolGuid
+
+[Guids]
+  gEfiFileSystemInfoGuid
+
+[Depex]
+  TRUE
