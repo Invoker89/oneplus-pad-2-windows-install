@@ -479,6 +479,7 @@ STATIC volatile UINT32  *mCaihongGlinkD;
 STATIC volatile UINT8   *mCaihongGlinkTx;
 STATIC volatile UINT8   *mCaihongGlinkRx;
 STATIC UINT32            mCaihongGlinkRxPos;
+STATIC UINT32            mCaihongGlinkAnyRx;
 STATIC UINT32            mCaihongGlinkFeatures = CAIHONG_GLINK_FEATURE_REUSE;
 STATIC UINT32            mCaihongGlinkNegFeatures;
 STATIC BOOLEAN           mCaihongGlinkVersionAck;
@@ -683,11 +684,41 @@ CaihongSmemItemOrAlloc (
   return P;
 }
 
+STATIC BOOLEAN
+CaihongGlinkSmemEnsure (
+  VOID
+  )
+{
+  UINT32  SzD = 0, SzTx = 0, SzRx = 0;
+
+  if ((mCaihongGlinkD != NULL) && (mCaihongGlinkTx != NULL) && (mCaihongGlinkRx != NULL)) {
+    return TRUE;
+  }
+  mCaihongGlinkD = (volatile UINT32 *)CaihongSmemItemOrAlloc (2, 478, 32, &SzD);
+  mCaihongGlinkTx = (volatile UINT8 *)CaihongSmemItemOrAlloc (2, 479, CAIHONG_GLINK_RING_SIZE, &SzTx);
+  mCaihongGlinkRx = (volatile UINT8 *)CaihongSmemItemOrAlloc (2, 480, CAIHONG_GLINK_RING_SIZE, &SzRx);
+  DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: SMEM D=%p sz=0x%x Tx=%p sz=0x%x Rx=%p sz=0x%x\n",
+    (VOID *)mCaihongGlinkD, SzD, (VOID *)mCaihongGlinkTx, SzTx, (VOID *)mCaihongGlinkRx, SzRx));
+  CaihongFlushLog ();
+  if ((mCaihongGlinkD == NULL) || (mCaihongGlinkTx == NULL) || (mCaihongGlinkRx == NULL) ||
+      (SzD < 16) || (SzTx < CAIHONG_GLINK_RING_SIZE) || (SzRx < CAIHONG_GLINK_RING_SIZE)) {
+    DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: SMEM items invalid\n"));
+    return FALSE;
+  }
+  mCaihongGlinkD[0] = 0;
+  mCaihongGlinkD[1] = 0;
+  mCaihongGlinkD[2] = 0;
+  mCaihongGlinkD[3] = 0;
+  ZeroMem ((VOID *)mCaihongGlinkTx, CAIHONG_GLINK_RING_SIZE);
+  ZeroMem ((VOID *)mCaihongGlinkRx, CAIHONG_GLINK_RING_SIZE);
+  MemoryFence ();
+  return TRUE;
+}
+
 STATIC UINT8
 CaihongGlinkRxByte (
   IN UINT32  Off
   );
-
 STATIC UINT32
 CaihongGlinkRxWord (
   IN UINT32  Off
@@ -918,6 +949,7 @@ CaihongGlinkPoll (
     Cmd = W0 & 0xFFFFU;
     Param1 = W0 >> 16;
     Param2 = W1;
+    mCaihongGlinkAnyRx++;
 
     if (Cmd == 2) { // OPEN
       CHAR8   Name[64];
@@ -1147,24 +1179,16 @@ CaihongGlinkInit (
   VOID
   )
 {
-  UINT32  SzD = 0, SzTx = 0, SzRx = 0;
   UINT32  T, I;
   UINTN   Ch;
 
   ZeroMem (mCaihongGlinkCh, sizeof (mCaihongGlinkCh));
-  mCaihongGlinkD = (volatile UINT32 *)CaihongSmemItemOrAlloc (2, 478, 32, &SzD);
-  mCaihongGlinkTx = (volatile UINT8 *)CaihongSmemItemOrAlloc (2, 479, CAIHONG_GLINK_RING_SIZE, &SzTx);
-  mCaihongGlinkRx = (volatile UINT8 *)CaihongSmemItemOrAlloc (2, 480, CAIHONG_GLINK_RING_SIZE, &SzRx);
-  DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: SMEM D=%p sz=0x%x Tx=%p sz=0x%x Rx=%p sz=0x%x\n",
-    (VOID *)mCaihongGlinkD, SzD, (VOID *)mCaihongGlinkTx, SzTx, (VOID *)mCaihongGlinkRx, SzRx));
-  CaihongFlushLog ();
-  if ((mCaihongGlinkD == NULL) || (mCaihongGlinkTx == NULL) || (mCaihongGlinkRx == NULL) ||
-      (SzD < 16) || (SzTx < CAIHONG_GLINK_RING_SIZE) || (SzRx < CAIHONG_GLINK_RING_SIZE)) {
-    DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: SMEM items invalid\n"));
+  if (!CaihongGlinkSmemEnsure ()) {
     return FALSE;
   }
   DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: desc=%08x %08x %08x %08x\n", mCaihongGlinkD[0], mCaihongGlinkD[1], mCaihongGlinkD[2], mCaihongGlinkD[3]));
-  mCaihongGlinkRxPos = mCaihongGlinkD[2] & CAIHONG_GLINK_RING_MASK;
+  mCaihongGlinkRxPos = 0;
+  mCaihongGlinkAnyRx = 0;
 
   mCaihongGlinkCh[CAIHONG_GLINK_CH_RTR].Name = "PMIC_RTR_ADSP_APPS";
   mCaihongGlinkCh[CAIHONG_GLINK_CH_RTR].LocalCid = 8;
@@ -1190,6 +1214,19 @@ CaihongGlinkInit (
   mCaihongUcsiWriteRet = 0xFFFFFFFFU;
   mCaihongGlinkRxLogs = 0;
 
+  CaihongFlushLog ();
+  DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: waiting for ADSP glink up\n"));
+  for (T = 0; T < 20000; T++) {
+    CaihongGlinkPoll ();
+    if ((mCaihongGlinkAnyRx != 0) || (T >= 2000)) {
+      break;
+    }
+    gBS->Stall (1000);
+  }
+  DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: ADSP rx=%u after %u ms\n", mCaihongGlinkAnyRx, T));
+  CaihongFlushLog ();
+  gBS->Stall (200000);
+  CaihongGlinkPoll ();
   CaihongGlinkSendHdr (0, 1, mCaihongGlinkFeatures); // VERSION
   for (Ch = 0; Ch < CAIHONG_GLINK_CH_COUNT; Ch++) {
     CaihongGlinkSendOpen (Ch);
@@ -1197,7 +1234,7 @@ CaihongGlinkInit (
   DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: version+open sent\n"));
   CaihongFlushLog ();
 
-  for (T = 0; T < 5000; T++) {
+  for (T = 0; T < 10000; T++) {
     CaihongGlinkPoll ();
     if ((mCaihongGlinkCh[CAIHONG_GLINK_CH_RTR].GotOpenAck) &&
         (mCaihongGlinkCh[CAIHONG_GLINK_CH_RTR].GotOpen) &&
@@ -1458,6 +1495,7 @@ PlatformBootManagerAfterConsole ()
               DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: base=%p proto=%p\n", PilBase, PilProto));
               CaihongFlushLog ();
               if (PilBase != NULL) {
+                CaihongGlinkSmemEnsure ();
                 VOID    *DtbCtx = ((VOID *(*)(CHAR16 *))(PilBase + 0x4294))(L"FULL_ADSP_DTB");
                 VOID    *AdspCtx;
                 UINT32  DtbSt = 0xFFFFFFFF;
