@@ -50,8 +50,11 @@ CaihongScmSipCall (
   register UINT64  X4 __asm__ ("x4") = Parameters[2];
   register UINT64  X5 __asm__ ("x5") = Parameters[3];
   register UINT64  X6 __asm__ ("x6") = 0;
+  UINT64           OrigDaif;
   UINTN            Iter = 0;
 
+  __asm__ volatile ("mrs %0, daif" : "=r" (OrigDaif));
+  __asm__ volatile ("msr daifset, #3\nisb" : : : "memory");
   do {
     __asm__ volatile (
       "smc #0"
@@ -64,6 +67,7 @@ CaihongScmSipCall (
       DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: SCM iter%u x0=%lx x1=%lx x2=%lx\n", (UINT32)Iter, X0, X1, X2));
     }
   } while (((INT32)X0 > 0) && (Iter < 32));
+  __asm__ volatile ("msr daif, %0" : : "r" (OrigDaif) : "memory");
 
   Results[0] = X1;
   Results[1] = X2;
