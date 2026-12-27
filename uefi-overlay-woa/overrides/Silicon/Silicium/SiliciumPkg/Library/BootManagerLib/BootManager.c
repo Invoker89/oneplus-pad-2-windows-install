@@ -711,6 +711,12 @@ CaihongGlinkSmemEnsure (
   mCaihongGlinkD[3] = 0;
   ZeroMem ((VOID *)mCaihongGlinkTx, CAIHONG_GLINK_RING_SIZE);
   ZeroMem ((VOID *)mCaihongGlinkRx, CAIHONG_GLINK_RING_SIZE);
+  WriteBackDataCacheRange ((VOID *)mCaihongGlinkTx, CAIHONG_GLINK_RING_SIZE);
+  WriteBackDataCacheRange ((VOID *)mCaihongGlinkRx, CAIHONG_GLINK_RING_SIZE);
+  WriteBackDataCacheRange ((VOID *)mCaihongGlinkD, 32);
+  InvalidateDataCacheRange ((VOID *)mCaihongGlinkTx, CAIHONG_GLINK_RING_SIZE);
+  InvalidateDataCacheRange ((VOID *)mCaihongGlinkRx, CAIHONG_GLINK_RING_SIZE);
+  InvalidateDataCacheRange ((VOID *)mCaihongGlinkD, 32);
   MemoryFence ();
   return TRUE;
 }
@@ -761,6 +767,8 @@ CaihongGlinkTxBytes (
   }
   MemoryFence ();
   mCaihongGlinkD[1] = Head;
+  WriteBackDataCacheRange ((VOID *)mCaihongGlinkTx, CAIHONG_GLINK_RING_SIZE);
+  WriteBackDataCacheRange ((VOID *)mCaihongGlinkD, 32);
   MemoryFence ();
   MmioWrite32 ((UINTN)(CAIHONG_GLINK_IPCC_BASE + 0x0C), 0x00030000U);
 }
@@ -935,7 +943,15 @@ CaihongGlinkPoll (
   VOID
   )
 {
-  UINT32  Head = mCaihongGlinkD[3] & CAIHONG_GLINK_RING_MASK;
+  UINT32  Head;
+
+  InvalidateDataCacheRange ((VOID *)mCaihongGlinkD, 32);
+  MemoryFence ();
+  Head = mCaihongGlinkD[3] & CAIHONG_GLINK_RING_MASK;
+  if (Head != mCaihongGlinkRxPos) {
+    InvalidateDataCacheRange ((VOID *)mCaihongGlinkRx, CAIHONG_GLINK_RING_SIZE);
+    MemoryFence ();
+  }
 
   while (mCaihongGlinkRxPos != Head) {
     UINT32  Avail = (Head - mCaihongGlinkRxPos) & CAIHONG_GLINK_RING_MASK;
@@ -1114,8 +1130,12 @@ CaihongGlinkPoll (
 
     mCaihongGlinkRxPos = (mCaihongGlinkRxPos + Adv) & CAIHONG_GLINK_RING_MASK;
     mCaihongGlinkD[2] = mCaihongGlinkRxPos;
+    WriteBackDataCacheRange ((VOID *)mCaihongGlinkD, 32);
+    MemoryFence ();
   }
   mCaihongGlinkD[2] = mCaihongGlinkRxPos;
+  WriteBackDataCacheRange ((VOID *)mCaihongGlinkD, 32);
+  MemoryFence ();
 }
 
 STATIC VOID
@@ -1224,6 +1244,8 @@ CaihongGlinkInit (
     gBS->Stall (1000);
   }
   DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: ADSP rx=%u after %u ms\n", mCaihongGlinkAnyRx, T));
+  DEBUG ((DEBUG_ERROR, "CAIHONG MINIGLINK: IPCC recv=%08x desc=%08x %08x %08x %08x\n",
+    MmioRead32 ((UINTN)(CAIHONG_GLINK_IPCC_BASE + 0x10)), mCaihongGlinkD[0], mCaihongGlinkD[1], mCaihongGlinkD[2], mCaihongGlinkD[3]));
   CaihongFlushLog ();
   gBS->Stall (200000);
   CaihongGlinkPoll ();
