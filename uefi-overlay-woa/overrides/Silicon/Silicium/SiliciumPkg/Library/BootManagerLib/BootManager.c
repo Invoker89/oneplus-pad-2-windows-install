@@ -34,66 +34,44 @@
 #include <Library/IoLib.h>
 #include <Library/PrintLib.h>
 
-// TEMP PIL auth helpers (manual AuthAndReset because ScmDxeCompat spins on SMC x0=1 with IRQs masked)
-STATIC
-VOID
-CaihongSmcProbe (
-  IN UINT64  *Args,
-  OUT UINT64 *Out
+// TEMP PIL auth helper: reproduce tz_armv8_smc_call() SMC loop exactly (preserve returned x0..x6)
+STATIC UINT64
+CaihongScmSipCall (
+  IN  UINT32  SmcId,
+  IN  UINT32  ParamId,
+  IN  UINT64  Parameters[4],
+  OUT UINT64  Results[4]
   )
 {
-  register UINT64  X0 __asm__ ("x0") = Args[0];
-  register UINT64  X1 __asm__ ("x1") = Args[1];
-  register UINT64  X2 __asm__ ("x2") = Args[2];
-  register UINT64  X3 __asm__ ("x3") = Args[3];
-  register UINT64  X4 __asm__ ("x4") = Args[4];
-  register UINT64  X5 __asm__ ("x5") = Args[5];
-  UINT64           *Dst = Out;
+  register UINT64  X0 __asm__ ("x0") = (UINT64)SmcId | 0x40000000ULL;
+  register UINT64  X1 __asm__ ("x1") = ParamId;
+  register UINT64  X2 __asm__ ("x2") = Parameters[0];
+  register UINT64  X3 __asm__ ("x3") = Parameters[1];
+  register UINT64  X4 __asm__ ("x4") = Parameters[2];
+  register UINT64  X5 __asm__ ("x5") = Parameters[3];
+  register UINT64  X6 __asm__ ("x6") = 0;
+  UINTN            Iter = 0;
 
-  __asm__ volatile (
-    "smc #0"
-    : "+r" (X0), "+r" (X1), "+r" (X2), "+r" (X3), "+r" (X4), "+r" (X5)
-    :
-    : "x6", "x7", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16", "x17", "cc", "memory"
-    );
-  Dst[0] = X0;
-  Dst[1] = X1;
-  Dst[2] = X2;
-  Dst[3] = X3;
-  Dst[4] = X4;
-  Dst[5] = X5;
+  do {
+    __asm__ volatile (
+      "smc #0"
+      : "+r" (X0), "+r" (X1), "+r" (X2), "+r" (X3), "+r" (X4), "+r" (X5), "+r" (X6)
+      :
+      : "x7", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16", "x17", "cc", "memory"
+      );
+    Iter++;
+    if (Iter <= 4) {
+      DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: SCM iter%u x0=%lx x1=%lx x2=%lx\n", (UINT32)Iter, X0, X1, X2));
+    }
+  } while (((INT32)X0 > 0) && (Iter < 32));
+
+  Results[0] = X1;
+  Results[1] = X2;
+  Results[2] = X3;
+  Results[3] = X4;
+  return X0;
 }
 
-STATIC
-UINT64
-CaihongGetDaif (
-  VOID
-  )
-{
-  UINT64  V;
-  __asm__ volatile ("mrs %0, daif" : "=r" (V));
-  return V;
-}
-
-STATIC
-VOID
-CaihongSetDaif (
-  IN UINT64  V
-  )
-{
-  __asm__ volatile ("msr daif, %0" : : "r" (V) : "memory");
-}
-
-STATIC
-VOID
-CaihongUnmaskIrq (
-  VOID
-  )
-{
-  __asm__ volatile ("msr daifclr, #2\nisb" : : : "memory");
-}
-
-//
 // Stop dead on a forbidden UFS access (hardware doorbell write guard).
 // Defined before Pad2UfsHc.h, which calls it.
 //
@@ -1560,13 +1538,11 @@ PlatformBootManagerAfterConsole ()
                       UINT64      Pa = 0;
                       UINT64      Sz = 0;
                       UINT64      PaSz[2];
-                      UINT64      ScmArgs[6];
-                      UINT64      ScmOut[6];
-                      UINT64      DaifOrig;
-                      UINT64      ScmSt = 0;
-                      UINT64      UnlockSt = 0;
+                      UINT64      Params[4];
+                      UINT64      Res[4];
+                      UINT64      TzStatus = 0;
+                      UINT64      UnlockStatus = 0;
                       UINT8       UnlockFlag = 0;
-                      UINTN       Attempt;
                       Subsys = *(UINT32 *)((UINT8 *)Cfg + 0xec);
                       if (Priv != NULL) {
                         Pa = *(UINT64 *)Priv;
@@ -1596,38 +1572,20 @@ PlatformBootManagerAfterConsole ()
                         }
                       }
                       if (St == 0) {
-                        DaifOrig = CaihongGetDaif ();
-                        ScmArgs[0] = 0x42000205ULL;
-                        ScmArgs[1] = 1;
-                        ScmArgs[2] = Subsys;
-                        ScmArgs[3] = 0;
-                        ScmArgs[4] = 0;
-                        ScmArgs[5] = 0;
-                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage SCM raw enter daif=%lx\n", DaifOrig));
+                        Params[0] = Subsys;
+                        Params[1] = 0;
+                        Params[2] = 0;
+                        Params[3] = 0;
+                        TzStatus = CaihongScmSipCall (0x02000205, 1, Params, Res);
+                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage SCM auth tz=%lx res0=%lx res1=%lx\n", TzStatus, Res[0], Res[1]));
                         CaihongFlushLog ();
-                        CaihongSmcProbe (ScmArgs, ScmOut);
-                        ScmSt = ScmOut[0];
-                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage SCM raw x0=%lx x1=%lx\n", ScmOut[0], ScmOut[1]));
-                        CaihongFlushLog ();
-                        for (Attempt = 0; (Attempt < 3) && (ScmSt == 1); Attempt++) {
-                          CaihongUnmaskIrq ();
-                          gBS->Stall (100000);
-                          ScmArgs[0] = 1;
-                          ScmArgs[1] = 1;
-                          ScmArgs[2] = Subsys;
-                          ScmArgs[3] = 0;
-                          ScmArgs[4] = 0;
-                          ScmArgs[5] = 0;
-                          CaihongSmcProbe (ScmArgs, ScmOut);
-                          ScmSt = ScmOut[0];
-                          DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage SCM resume %u x0=%lx x1=%lx\n", (UINT32)Attempt, ScmOut[0], ScmOut[1]));
-                          CaihongFlushLog ();
-                        }
-                        CaihongSetDaif (DaifOrig);
-                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage auth final x0=%lx\n", ScmSt));
-                        CaihongFlushLog ();
-                        if ((ScmSt != 0) && (ScmSt != 0xFFFFFFFFFFFFFFF3ULL)) {
-                          St = 7;
+                        if (TzStatus != 0) {
+                          if ((TzStatus == 0xFFFFFFFFFFFFFFFEULL) && ((INT32)Res[0] == -13)) {
+                            DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage SCM auth ALREADY_DONE (status -2, res -13)\n"));
+                            CaihongFlushLog ();
+                          } else {
+                            St = 7;
+                          }
                         }
                       }
                       if (St == 0) {
@@ -1635,32 +1593,17 @@ PlatformBootManagerAfterConsole ()
                         DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage unlock flag=%u\n", UnlockFlag));
                         CaihongFlushLog ();
                         if (UnlockFlag != 0) {
-                          DaifOrig = CaihongGetDaif ();
-                          ScmArgs[0] = 0x42000206ULL;
-                          ScmArgs[1] = 1;
-                          ScmArgs[2] = Subsys;
-                          ScmArgs[3] = 0;
-                          ScmArgs[4] = 0;
-                          ScmArgs[5] = 0;
-                          CaihongSmcProbe (ScmArgs, ScmOut);
-                          UnlockSt = ScmOut[0];
-                          for (Attempt = 0; (Attempt < 3) && (UnlockSt == 1); Attempt++) {
-                            CaihongUnmaskIrq ();
-                            gBS->Stall (100000);
-                            ScmArgs[0] = 1;
-                            ScmArgs[1] = 1;
-                            ScmArgs[2] = Subsys;
-                            ScmArgs[3] = 0;
-                            ScmArgs[4] = 0;
-                            ScmArgs[5] = 0;
-                            CaihongSmcProbe (ScmArgs, ScmOut);
-                            UnlockSt = ScmOut[0];
-                          }
-                          CaihongSetDaif (DaifOrig);
-                          DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage unlock final x0=%lx\n", UnlockSt));
+                          Params[0] = Subsys;
+                          Params[1] = 0;
+                          Params[2] = 0;
+                          Params[3] = 0;
+                          UnlockStatus = CaihongScmSipCall (0x02000206, 1, Params, Res);
+                          DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage SCM unlock tz=%lx res0=%lx\n", UnlockStatus, Res[0]));
                           CaihongFlushLog ();
-                          if ((UnlockSt != 0) && (UnlockSt != 0xFFFFFFFFFFFFFFF3ULL)) {
-                            St = 7;
+                          if (UnlockStatus != 0) {
+                            if (!((UnlockStatus == 0xFFFFFFFFFFFFFFFEULL) && ((INT32)Res[0] == -13))) {
+                              St = 7;
+                            }
                           }
                           *(UINT8 *)((UINT8 *)Cfg + 0x101) = 0;
                         }
