@@ -1576,157 +1576,25 @@ PlatformBootManagerAfterConsole ()
                       }
                     }
                     if ((St == 0) && (Vt != NULL)) {
-                      EFI_GUID    ProxyGuid = { 0x36fe27e1, 0x33e9, 0x45ad, { 0x98, 0xda, 0xc8, 0x84, 0x38, 0xca, 0x88, 0x16 } };
-                      VOID        *Proxy = NULL;
-                      EFI_STATUS  ProxyLoc;
-                      VOID        *EvFn = NULL;
-                      UINT32      EvSt = 0;
-                      UINT32      Subsys = 0;
-                      UINT64      Pa = 0;
-                      UINT64      Sz = 0;
-                      UINT64      ScmSt = 0;
-                      DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage proxy locate begin\n"));
+                      VOID    *AuthFn = *(VOID **)(Vt + 0x30);
+                      VOID    *PostFn = *(VOID **)(Vt + 0x38);
+                      UINT32  AuthSt = 0xFFFFFFFF;
+                      UINT32  PostSt = 0;
+                      DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: Call +30 enter fn=%p\n", AuthFn));
                       CaihongFlushLog ();
-                      ProxyLoc = gBS->LocateProtocol (&ProxyGuid, NULL, &Proxy);
-                      DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage proxy locate=%r iface=%p\n", ProxyLoc, Proxy));
+                      if (AuthFn != NULL) {
+                        AuthSt = ((UINT32 (*)(VOID *))AuthFn)(Inst);
+                      }
+                      DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: Call +30 status=%x\n", AuthSt));
                       CaihongFlushLog ();
-                      if (!EFI_ERROR (ProxyLoc) && (Proxy != NULL)) {
-                        EvFn = *(VOID **)((UINT8 *)Proxy + 8);
-                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage proxy ev1 enter fn=%p\n", EvFn));
-                        CaihongFlushLog ();
-                        if (EvFn != NULL) {
-                          EvSt = ((UINT32 (*)(UINT32, VOID *))EvFn)(1, NULL);
-                        }
-                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage proxy ev1 status=%x\n", EvSt));
-                        CaihongFlushLog ();
-                        if (EvSt != 0) {
-                          St = 7;
-                        }
-                      }
+                      St = AuthSt;
                       if (St == 0) {
-                        Subsys = *(UINT32 *)((UINT8 *)Cfg + 0xec);
-                        if (Priv != NULL) {
-                          Pa = *(UINT64 *)Priv;
-                          Sz = *(UINT64 *)((UINT8 *)Priv + 8);
-                        }
-                        UINT64      SmcArgs[6];
-                        UINT64      SmcOut[6];
-                        UINT64      DaifOrig;
-                        UINT64      UnlockSt = 0;
-                        UINT8       UnlockFlag;
-                        UINTN       Attempt;
-                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage SCM begin subsys=%u pa=%lx sz=%lx\n", Subsys, Pa, Sz));
-                        CaihongFlushLog ();
-                        ((VOID (*)(UINT64, UINT64))(PilBase + 0x8cac))(Pa, Sz);
-                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage cache flush done\n"));
-                        CaihongFlushLog ();
-                        DaifOrig = CaihongGetDaif ();
-                        CaihongLogIrqState ("pre");
-                        CaihongFlushLog ();
-                        SmcArgs[0] = 0x42000205ULL;
-                        SmcArgs[1] = 1;
-                        SmcArgs[2] = Subsys;
-                        SmcArgs[3] = 0;
-                        SmcArgs[4] = 0;
-                        SmcArgs[5] = 0;
-                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage raw SMC enter\n"));
-                        CaihongFlushLog ();
-                        CaihongSmcProbe (SmcArgs, SmcOut);
-                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage raw SMC x0=%lx x1=%lx x2=%lx x3=%lx\n", SmcOut[0], SmcOut[1], SmcOut[2], SmcOut[3]));
-                        CaihongFlushLog ();
-                        ScmSt = SmcOut[0];
-                        if (ScmSt == 1) {
-                          for (Attempt = 0; (Attempt < 3) && (ScmSt == 1); Attempt++) {
-                            CaihongUnmaskIrq ();
-                            gBS->Stall (100000);
-                            DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage resume %u after unmask/stall\n", (UINT32)Attempt));
-                            CaihongLogIrqState ("resume");
-                            CaihongFlushLog ();
-                            SmcArgs[0] = 1;
-                            SmcArgs[1] = 1;
-                            SmcArgs[2] = Subsys;
-                            SmcArgs[3] = 0;
-                            SmcArgs[4] = 0;
-                            SmcArgs[5] = 0;
-                            CaihongSmcProbe (SmcArgs, SmcOut);
-                            DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage resume %u x0=%lx x1=%lx x2=%lx x3=%lx\n", (UINT32)Attempt, SmcOut[0], SmcOut[1], SmcOut[2], SmcOut[3]));
-                            CaihongFlushLog ();
-                            ScmSt = SmcOut[0];
-                          }
-                        }
-                        CaihongSetDaif (DaifOrig);
-                        if ((ScmSt != 0) && (ScmSt != 0xFFFFFFFFFFFFFFF3ULL)) {
-                          St = 7;
-                        } else if (ScmSt != 0) {
-                          DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage auth status=%lx treated as ALREADY_DONE\n", ScmSt));
-                          CaihongFlushLog ();
-                        }
-                        if (St == 0) {
-                          UnlockFlag = *(UINT8 *)((UINT8 *)Cfg + 0x101);
-                          DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage unlock flag=%u\n", UnlockFlag));
-                          CaihongFlushLog ();
-                          if (UnlockFlag != 0) {
-                            DaifOrig = CaihongGetDaif ();
-                            SmcArgs[0] = 0x42000206ULL;
-                            SmcArgs[1] = 1;
-                            SmcArgs[2] = Subsys;
-                            SmcArgs[3] = 0;
-                            SmcArgs[4] = 0;
-                            SmcArgs[5] = 0;
-                            DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage unlock raw SMC enter\n"));
-                            CaihongFlushLog ();
-                            CaihongSmcProbe (SmcArgs, SmcOut);
-                            DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage unlock raw SMC x0=%lx x1=%lx x2=%lx x3=%lx\n", SmcOut[0], SmcOut[1], SmcOut[2], SmcOut[3]));
-                            CaihongFlushLog ();
-                            UnlockSt = SmcOut[0];
-                            if (UnlockSt == 1) {
-                              for (Attempt = 0; (Attempt < 3) && (UnlockSt == 1); Attempt++) {
-                                CaihongUnmaskIrq ();
-                                gBS->Stall (100000);
-                                DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage unlock resume %u after unmask/stall\n", (UINT32)Attempt));
-                                CaihongLogIrqState ("unlock");
-                                CaihongFlushLog ();
-                                SmcArgs[0] = 1;
-                                SmcArgs[1] = 1;
-                                SmcArgs[2] = Subsys;
-                                SmcArgs[3] = 0;
-                                SmcArgs[4] = 0;
-                                SmcArgs[5] = 0;
-                                CaihongSmcProbe (SmcArgs, SmcOut);
-                                DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage unlock resume %u x0=%lx x1=%lx x2=%lx x3=%lx\n", (UINT32)Attempt, SmcOut[0], SmcOut[1], SmcOut[2], SmcOut[3]));
-                                CaihongFlushLog ();
-                                UnlockSt = SmcOut[0];
-                              }
-                            }
-                            CaihongSetDaif (DaifOrig);
-                            DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage unlock final x0=%lx\n", UnlockSt));
-                            CaihongFlushLog ();
-                            if ((UnlockSt != 0) && (UnlockSt != 0xFFFFFFFFFFFFFFF3ULL)) {
-                              St = 7;
-                            }
-                            *(UINT8 *)((UINT8 *)Cfg + 0x101) = 0;
-                          }
-                        }
-                      }
-                      if (St == 0) {
-                        if (EvFn != NULL) {
-                          EvSt = ((UINT32 (*)(UINT32, VOID *))EvFn)(2, NULL);
-                          DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage proxy ev2 status=%x\n", EvSt));
-                          CaihongFlushLog ();
-                          if (EvSt != 0) {
-                            St = 7;
-                          }
-                        }
-                      }
-                      if (St == 0) {
-                        VOID    *PostFn = *(VOID **)(Vt + 0x38);
-                        UINT32  PostSt = 0;
-                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage PostLoad enter fn=%p\n", PostFn));
+                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: PostLoad enter fn=%p\n", PostFn));
                         CaihongFlushLog ();
                         if (PostFn != NULL) {
                           PostSt = ((UINT32 (*)(VOID *))PostFn)(Inst);
                         }
-                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: AuthStage PostLoad status=%x\n", PostSt));
+                        DEBUG ((DEBUG_ERROR, "CAIHONG PILSTAGE: PostLoad status=%x\n", PostSt));
                         CaihongFlushLog ();
                         St = PostSt;
                       }
